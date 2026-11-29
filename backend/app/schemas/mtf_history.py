@@ -7,6 +7,11 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 class HistoryConfig(BaseModel):
     enabled: bool = True
+    retention_enabled: bool = False
+    retention_days: int = Field(default=7, ge=1)
+    retention_batch_rows: int = Field(default=100, ge=1, le=1000)
+    retention_max_batches: int = Field(default=10, ge=1, le=100)
+    retention_max_runtime_seconds: int = Field(default=30, ge=1, le=120)
     replay_target_pct: float = Field(default=1, gt=0, le=100, allow_inf_nan=False)
     horizons_minutes: list[int] = Field(default_factory=lambda: [15, 60, 240, 1440], min_length=1, max_length=24)
 

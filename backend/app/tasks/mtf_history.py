@@ -91,9 +91,11 @@ def maintenance():
         from ..database import CeleryAsyncSessionLocal
         from ..services.mtf_history import advance_outcomes
         from ..services.mtf_history_export import process_pending
+        from ..services.mtf_history_retention import scheduled_retention
+        retention = await scheduled_retention()
         async with CeleryAsyncSessionLocal() as db:
             await dispatch_pending(db)
             results = await advance_outcomes(db)
             exports = await process_pending(db)
-            return {'outcomes':results,'exports':exports,'operational_effect':False}
+            return {'outcomes':results,'exports':exports,'retention':retention,'operational_effect':False}
     return _run_async(run())
