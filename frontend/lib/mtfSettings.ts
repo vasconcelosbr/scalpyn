@@ -35,6 +35,26 @@ export function configValue(config: unknown, path: string): unknown {
 }
 export function withConfigValue(config: MTFConfig, path: string, value: unknown): MTFConfig {
   const next = structuredClone(config);
+  if (path.startsWith('timeframes.') && config.timeframes && config.indicators && config.frame_atr) {
+    const role = path.split('.')[1] as keyof typeof config.timeframes;
+    const old = config.timeframes[role];
+    const target = value as typeof old;
+    const source = config.indicators[config.frame_atr[old]!];
+    if (old && source && target !== old) {
+      next.candle_limits[target] ??= config.candle_limits[old];
+      if (next.presentation) next.presentation.visible_candles[target] ??= config.presentation?.visible_candles[old]!;
+      if (!next.frame_atr![target]) {
+        const existing = Object.entries(next.indicators!).find(([,i])=>i.enabled && i.family==='atr' && i.timeframe===target);
+        if (existing) next.frame_atr![target] = existing[0];
+        else {
+          let id = `atr_${target}`;
+          while (next.indicators![id]) id += '_stage';
+          next.indicators![id] = {...structuredClone(source),timeframe:target};
+          next.frame_atr![target] = id;
+        }
+      }
+    }
+  }
   const keys = path.split('.');
   let obj = next as Record<string, unknown>;
   for (const key of keys.slice(0, -1)) { obj[key] ??= {}; obj = obj[key] as Record<string, unknown>; }
