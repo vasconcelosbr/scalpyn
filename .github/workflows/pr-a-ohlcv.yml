@@ -24,6 +24,8 @@ jobs:
         run: node --import tsx --test lib/watchlistDiagnostic.test.ts lib/watchlistDiagnosticProxy.test.ts lib/profileDisplayStatus.test.ts
       - working-directory: frontend
         run: node --import tsx --test lib/profileBlockTimeframe.test.ts lib/profileConditionState.test.ts lib/profileImportPreflight.test.ts lib/indicatorCatalog.test.ts
+      - working-directory: frontend
+        run: node --import tsx --test lib/mtfStructure.test.ts lib/mtfEntryContext.test.ts
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 20

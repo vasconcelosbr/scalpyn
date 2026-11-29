@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {currentStructure,conflictText,structureTooltip} from './mtfStructure';
-import {MTFStructurePanel} from '../components/mtf/MTFStructurePanel';
+import {currentStructure,conflictText,structureTooltip,structurePresentation} from './mtfStructure';
+import {MTFStructurePanel,MTFStructureCompact} from '../components/mtf/MTFStructurePanel';
 import type {Analysis,StructureContext} from '../components/mtf/types';
 
 const analysis={config_hash:'same',evaluated_at_utc:'2026-11-20T18:00:00Z',context_4h:{trend:'UP',last_pivots:['HH','HL']}} as Analysis;
@@ -24,4 +24,26 @@ test('missing and expired values remain unavailable without losing the existing 
   assert.equal(currentStructure(context,{...analysis,config_hash:'changed'},Date.now()),null);
   const missing=renderToStaticMarkup(createElement(MTFStructurePanel,{analysis:{...analysis,context_4h:{...analysis.context_4h,trend:'RANGE',last_pivots:[]}}}));
   assert(!missing.includes('Lateral'));
+});
+test('mixed structure explains latest HH and LL and the configured timeframe without mutating strategy',()=>{
+  const a={...analysis,stage_timeframes:{structure:'1h',zone:'15m',trigger:'5m'},context_4h:{...analysis.context_4h,trend:'RANGE',last_pivots:['HL','HL','HH','LL']}} as Analysis;
+  const before=JSON.stringify(a);
+  for(const Component of [MTFStructurePanel,MTFStructureCompact]){
+    const html=renderToStaticMarkup(createElement(Component,{analysis:a}));
+    for(const text of ['Estrutura mista','1H','HH: último topo confirmado acima','LL: último fundo confirmado abaixo','Classificação da estratégia preservada: RANGE'])assert(html.includes(text),text);
+    assert(!html.includes('Estrutura 4H'));
+  }
+  assert.equal(JSON.stringify(a),before);
+  assert.equal(structurePresentation('RANGE',['HH','LL','LH','HL'],'1h').label,'Lateral');
+  assert.equal(structurePresentation('RANGE',['HH','LL','HL'],'1h').label,'Lateral');
+  assert.equal(structurePresentation('UP',['HH','LL'],'1h').label,'Alta');
+  assert.equal(structurePresentation('DOWN',['HH','LL'],'1h').label,'Baixa');
+  assert.equal(structurePresentation('RANGE',['HH'],'1h').label,'Lateral');
+});
+test('valid context uses its own timeframe and latest pivots; expired context cannot introduce mixed evidence',()=>{
+  const c={...context,stage_timeframes:{structure:'1h',zone:'15m',trigger:'5m'},frames:{...context.frames,'1h':{...frame,trend:'RANGE',pivots:[{label:'HH'},{label:'LL'}]}}} as StructureContext;
+  const html=renderToStaticMarkup(createElement(MTFStructurePanel,{analysis,context:c}));
+  assert(html.includes('Estrutura 1H'));assert(html.includes('Estrutura mista'));
+  const expired=renderToStaticMarkup(createElement(MTFStructurePanel,{analysis,context:{...c,valid_until:'2000-01-01T00:00:00Z'}}));
+  assert(!expired.includes('Estrutura mista'));assert(expired.includes('Alta'));
 });
