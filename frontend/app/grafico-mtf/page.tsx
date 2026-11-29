@@ -305,4 +305,3 @@ export default function MTFPage() {
     {configOpen && boot && <MTFSettingsDialog config={cfg} boot={boot} onClose={()=>setConfigOpen(false)} onSaved={next=>{setLoadedContext('');setAssets([]);setCfg(next);if(!next.candle_limits[tf])setTf(next.timeframes?.structure ?? "4h");setConfigOpen(false);if(!watchlist)setWatchlist(next.default_watchlist);}}/>}
   </div>;
 }
-

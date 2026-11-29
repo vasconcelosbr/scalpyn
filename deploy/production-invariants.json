@@ -385,7 +385,7 @@
       "id": "mtf-chart-observation-only",
       "description": "Gate MTF chart and append-only simulator remain separate from operational execution and training",
       "files": [
-        {"path":"frontend/app/grafico-mtf/page.tsx","contains_all":["MTFCandlestickChart","/mtf/bootstrap","NÃO CALIBRADO"]},
+        {"path":"frontend/app/grafico-mtf/page.tsx","contains_all":["MTFCandlestickChart","/mtf/bootstrap","SCORE DO PERFIL","SHADOW"]},
         {"path":"frontend/app/watchlist/page.tsx","contains_all":["/grafico-mtf","Abrir Gráfico MTF"]},
         {"path":"backend/app/services/mtf_chart_engine.py","contains_all":["\"operational_effect\": False","CANDLE_GAP","ZONE_INVALIDATED"]},
         {"path":"backend/app/services/mtf_chart_service.py","contains_all":["mtf_chart_evaluations","gate_only=True","ON CONFLICT (identity) DO NOTHING"]},
