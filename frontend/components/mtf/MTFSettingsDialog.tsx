@@ -45,7 +45,7 @@ const sections: {tab: Tab; title: string; note?: string; fields: FieldSpec[]}[] 
     field('pump_flow.revision.delay_seconds','Espera após o fechamento','Tempo entre o fechamento do candle e a releitura. Deve ser menor que o atraso máximo da avaliação.','segundos'),
     field('pump_flow.revision.batch_limit','Limite por ciclo','Máximo de avaliações relidas por usuário a cada minuto.','avaliações'),
   ]},
-  {tab:'armed', title:'Estrutura e aproximação', note:'ARMADO exige proximidade da zona e ausência dos vetos habilitados. Os filtros de direção ficam em Vetos. Força e rejeição contribuem para o score.', fields:[
+  {tab:'armed', title:'Estrutura e aproximação', note:'ARMADO exige proximidade da zona e ausência dos vetos habilitados. Os filtros de direção ficam em Vetos. Força e rejeição descrevem o contexto estrutural.', fields:[
     field('pivot_left','Pivô · candles à esquerda','Confirma a estrutura de tendência. Compartilhado entre os timeframes.','candles'),
     field('pivot_right','Pivô · candles à direita','Só confirma o pivô após os candles seguintes. Compartilhado.','candles'),
     field('zone_atr_mult','Largura e agrupamento da zona','Distância usada para agrupar pivôs e formar a faixa de suporte/resistência.','× ATR'),
@@ -53,26 +53,17 @@ const sections: {tab: Tab; title: string; note?: string; fields: FieldSpec[]}[] 
     field('zone_proximity_atr','Proximidade para armar','Distância máxima entre o preço e a zona de suporte.','× ATR'),
     field('rejection_lookback','Janela de rejeição','Busca rejeição nos candles recentes que intersectam a zona.','candles'),
   ]},
-  {tab:'armed', title:'Padrões e contribuição para o score', fields:[
+  {tab:'armed', title:'Padrões da análise estrutural', fields:[
     {path:'force_patterns',label:'Padrões de força',hint:'Reconhecidos no contexto de direção.',kind:'patterns'},
     {path:'rejection_patterns',label:'Padrões de rejeição',hint:'Reconhecidos na região de suporte.',kind:'patterns'},
-    field('score_weights.trend','Peso · tendência','Pontos por estrutura de alta.','pontos'),
-    field('score_weights.force','Peso · força','Pontos por padrão de força com direção de alta.','pontos'),
-    field('score_weights.zone','Peso · zona','Pontos por proximidade da zona.','pontos'),
-    field('score_weights.rejection','Peso · rejeição','Pontos por rejeição próxima da zona.','pontos'),
   ]},
-  {tab:'trigger', title:'Confirmação do gatilho', note:'GATILHO exige proximidade, padrão no último candle fechado, plano válido e score mínimo, sem vetos. Volume contribui para o score conforme seu peso.', fields:[
+  {tab:'trigger', title:'Confirmação do gatilho', note:'GATILHO exige as confirmações MTF, plano válido e os critérios de score da avaliação do perfil, sem vetos.', fields:[
     {path:'trigger_patterns',label:'Padrões aceitos no gatilho',hint:'A seleção preserva a prioridade dos padrões existentes.',kind:'patterns'},
     field('vol_lookback','Média de volume','Compara o candle do gatilho com os candles anteriores.','candles'),
-    field('vol_mult','Volume relativo mínimo','Volume necessário para receber os pontos de volume.','× média'),
-    field('min_score','Score mínimo','Soma necessária para confirmar o gatilho.','pontos'),
-    field('score_weights.trigger','Peso · padrão de gatilho','Pontos pelo padrão de entrada.','pontos'),
-    field('score_weights.volume','Peso · volume','Pontos pela confirmação de volume.','pontos'),
-    field('score_weights.rr','Peso · retorno/risco','Pontos pelo bônus de retorno/risco.','pontos'),
+    field('vol_mult','Volume relativo mínimo','Referência de volume relativo para diagnóstico.','× média'),
   ]},
   {tab:'trigger', title:'Validade do plano', fields:[
     field('stop_buffer_atr','Margem do stop','Margem sob a mínima do candle; o spread também participa do cálculo.','× ATR'),
-    field('rr_bonus_threshold','Retorno/risco para bônus','Relação necessária para receber os pontos de retorno/risco.','R:R'),
   ]},
   {tab:'trigger', title:'Stop pelo RR bruto', note:'Calcula a distância do stop a partir do preço de confirmação: alvo percentual ÷ RR bruto. Substitui a mínima do candle e a margem ATR no cálculo do stop. Não é um veto. Vale para novos planos; os stops já registrados permanecem congelados. Os alvos estruturais do Shadow não são alterados.', fields:[
     {path:'stop_sizing.enabled',label:'Calcular stop pelo RR bruto',hint:'Sim usa o alvo percentual e o RR abaixo. Não mantém o stop pela mínima do candle, ATR e spread.',kind:'boolean'},
@@ -81,14 +72,14 @@ const sections: {tab: Tab; title: string; note?: string; fields: FieldSpec[]}[] 
   ]},
   {tab:'vetoes', title:'Filtros de estratégia', note:'Sim ativa o veto; Não ignora somente esse filtro. Os limites são preservados ao desativar. As alterações só entram em vigor ao salvar e afetam as próximas avaliações MTF.', fields:[
     {path:'veto_filters.asset_downtrend',label:'Vetar tendência de baixa do ativo',hint:'Impede ARMADO e GATILHO quando a estrutura do ativo está em baixa. A direção continua sendo calculada e exibida.',kind:'boolean'},
-    {path:'veto_filters.asset_range',label:'Vetar tendência lateral do ativo',hint:'Impede ARMADO e GATILHO quando a estrutura do ativo está lateral. Não altera os pontos de tendência.',kind:'boolean'},
+    {path:'veto_filters.asset_range',label:'Vetar tendência lateral do ativo',hint:'Impede ARMADO e GATILHO quando a estrutura do ativo está lateral. A classificação estrutural permanece disponível.',kind:'boolean'},
     {path:'veto_filters.btc_downtrend',label:'Vetar Bitcoin em tendência de baixa',hint:'Filtra os demais ativos pelo contexto do Bitcoin. Desativado, o contexto do Bitcoin não é exigido; os dados do próprio ativo continuam obrigatórios.',kind:'boolean'},
     {path:'btc_trend_timeframe',label:'Timeframe da tendência do Bitcoin',hint:'Usa pivôs confirmados de candles fechados. Salvar outra opção inicia uma nova versão de configuração; o histórico é preservado.',kind:'btc-timeframe'},
     {path:'veto_filters.spread',label:'Vetar spread acima do limite',hint:'Impede ARMADO e GATILHO quando o spread supera o limite. Desativar não dispensa a leitura do spread nem remove custos do plano.',kind:'boolean'},
     field('max_spread_pct','Spread máximo','Limite aplicado quando o filtro de spread está ativo.','%'),
     {path:'veto_filters.stop_distance',label:'Vetar stop distante demais',hint:'Rejeita o plano quando a distância até o stop supera o limite. O stop deve continuar válido mesmo com o filtro desativado.',kind:'boolean'},
     field('max_stop_atr','Distância máxima do stop','Limite aplicado quando o filtro de distância do stop está ativo.','× ATR'),
-    {path:'veto_filters.risk_reward',label:'Vetar retorno/risco abaixo do mínimo',hint:'Aplica o mínimo ao plano e à entrada simulada. Desativar não remove taxas, slippage, cálculo de risco ou o bônus de score.',kind:'boolean'},
+    {path:'veto_filters.risk_reward',label:'Vetar retorno/risco abaixo do mínimo',hint:'Aplica o mínimo ao plano e à entrada simulada. Desativar não remove taxas, slippage, cálculo de risco do plano.',kind:'boolean'},
     field('min_rr_net','Retorno/risco líquido mínimo','Limite aplicado quando o filtro de retorno/risco está ativo.','R:R'),
   ]},
   {tab:'vetoes', title:'Validação de dados e do plano', note:'Candles e ATR ausentes, spread indisponível, dados vencidos, alvos estruturais ausentes e plano inválido continuam impedindo a avaliação. Não são filtros opcionais de estratégia. O contexto do Bitcoin só é obrigatório quando seu filtro está ativo.', fields:[
@@ -214,7 +205,7 @@ export function MTFSettingsDialog({config, boot, onClose, onSaved}: {config: MTF
     <nav className="mtf-settings-tabs" aria-label="Etapas da configuração">{([
       ['armed','ARMADO',Layers],['flow','Capital e fluxo',Layers],['trigger','GATILHO',Crosshair],['vetoes','Vetos',ShieldCheck],['shared','Compartilhados',SlidersHorizontal],['advanced','Avançado',Settings2],
     ] as const).map(([key,label,Icon])=><button type="button" key={key} aria-pressed={tab===key&&!jsonOpen} onClick={()=>{if(jsonOpen){try{const parsed=JSON.parse(jsonText);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error();const invalid=validateSettings(parsed,rootSchema);if(Object.keys(invalid).length){setErrors(invalid);setMessage('Corrija os campos do JSON antes de voltar aos formulários.');return;}setDraft(parsed);setErrors({});setJsonOpen(false);setMessage('');}catch{setMessage('Corrija o JSON antes de voltar aos formulários.');return;}}setTab(key);}}><Icon size={15}/>{label}{errorTab(key)&&<span className="mtf-error-dot" aria-label="Há campos inválidos"/>}</button>)}</nav>
-    <div className="mtf-settings-body">
+    <div className="mtf-settings-body"><p className="mtf-settings-note">O score e seus critérios vêm da avaliação do perfil na Watchlist e da Score Engine Configuration. Os campos legados min_score, score_weights e rules.scoring, se presentes no JSON, são preservados para compatibilidade e ignorados nas novas avaliações MTF.</p>
       {!jsonOpen && <section className="mtf-settings-section">
         <button type="button" className="mtf-settings-json" disabled={saving} onClick={()=>{setJsonText(JSON.stringify(draft,null,2));setJsonOpen(true);}}>JSON completo · indicadores e regras</button>
         {boot.conversion_error && draft.schema_version!=='mtf_chart_v3' && <p role="alert">Conversão incompleta: {boot.conversion_error}. A configuração anterior permanece ativa.</p>}

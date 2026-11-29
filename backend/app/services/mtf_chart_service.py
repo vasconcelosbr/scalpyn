@@ -221,6 +221,7 @@ async def chart_data(db, user_id, symbol, profile_id, cfg, include_display=True,
     from .mtf_profile_score import load_profile_score
     profile_score = await load_profile_score(db, user_id=user_id, symbol=symbol, profile=profile,
                                              cfg=cfg, now=now, watchlist_id=watchlist_id)
+    now = time.time()  # Validate/publicize at read completion; keep the closed-candle cutoff.
     analysis = evaluate(symbol, frames, cfg, cutoff, spread, btc_trend, profile_score=profile_score)
     if now-cutoff > cfg.stale_tf_multiplier*TF_SECONDS["5m"]:
         analysis["vetoes"].append("DATA_STALE:5m")

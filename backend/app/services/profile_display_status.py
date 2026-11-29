@@ -94,12 +94,19 @@ def classify_profile_snapshot(row, profile_config, *, watchlist_id, profile_id,
     return result
 
 
-def latest_profile_decisions_statement(*, user_id, pairs):
+def latest_profile_decisions_statement(*, user_id, pairs, decision_ids=None):
     # PROFILE_DISPLAY_LATEST_IDS_FIRST: sort/deduplicate narrow rows before
     # extracting JSONB. Historical metrics can be megabytes per decision.
-    latest_ids = latest_profile_decision_ids(
-        user_id=user_id, pairs=pairs
-    ).subquery('latest_profile_decision_ids')
+    if decision_ids is None:
+        ids = latest_profile_decision_ids(user_id=user_id, pairs=pairs)
+    else:
+        # Preserve the exact representative already selected by the Watchlist.
+        # A concurrent scan must not replace its score during enrichment.
+        from sqlalchemy import tuple_
+        ids = select(DecisionLog.id).where(
+            DecisionLog.user_id == user_id, DecisionLog.id.in_(decision_ids),
+            tuple_(DecisionLog.profile_id, DecisionLog.symbol).in_(pairs))
+    latest_ids = ids.subquery('latest_profile_decision_ids')
     contract = DecisionLog.metrics['l3_authorization_contract_v3']
     return select(
         DecisionLog.id, DecisionLog.symbol, DecisionLog.profile_id, DecisionLog.score,

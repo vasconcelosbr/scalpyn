@@ -63,6 +63,12 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
     assert new[2]['lineage'] is None and new[2]['sections'] is None
     assert new[5]['score_provenance'] == {'matrix_hash': '5', 'available': True}
     assert new[5]['score_components'] == {'momentum': 5}
+    # A newer scan exists, but enrichment must use the selected Watchlist snapshot.
+    frozen = db.execute(latest_profile_decisions_statement(user_id=uid, pairs=pairs,
+        decision_ids={1, 4, 8, 9})).mappings().all()
+    assert {r['id']: r['score'] for r in frozen} == {1: 1, 4: 4}
+    assert not db.execute(latest_profile_decisions_statement(
+        user_id=uid, pairs=pairs, decision_ids=set())).all()
     assert not db.execute(latest_profile_decisions_statement(user_id=other,pairs={(p2,'BTC_USDT')})).all()
     assert not db.execute(latest_profile_decisions_statement(user_id=uid,pairs=set())).all()
 
