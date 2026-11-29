@@ -13,9 +13,9 @@ export function MTFProfileScore({ score, date }: { score?: ProfileScore | null; 
       {score?.evaluated_at && <p>Avaliado em {date(score.evaluated_at)}</p>}
       {score?.valid_until && <p>Válido até {date(score.valid_until)}</p>}
       <Link href="/settings/score">Abrir Score Engine Configuration</Link>
-      {!!score?.gates?.length && <details><summary>Critérios de score do perfil · {score.gate_passed ? 'Atendidos' : 'Pendentes'}</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify(score.gates, null, 2)}</pre></details>}
+      {!!score?.gates?.length && <details><summary>Critérios de score do perfil · {score.gate_passed ? 'Atendidos' : 'Pendentes'}</summary><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(score.gates, null, 2)}</pre></details>}
       {value !== null && !score?.gates?.length && <p>Sem condição de score configurada no perfil ou na Watchlist. Nenhum mínimo adicional é aplicado pelo MTF.</p>}
-      <details><summary>Composição e origem da avaliação</summary><pre className="whitespace-pre-wrap break-words text-xs">{JSON.stringify({
+      <details><summary>Composição e origem da avaliação</summary><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify({
         components: score?.components, breakdown: score?.breakdown, profile_id: score?.profile_id,
         watchlist_id: score?.watchlist_id, decision_id: score?.decision_id,
         matrix_hash: score?.matrix_hash, profile_hash: score?.profile_hash, reasons: score?.reasons,
