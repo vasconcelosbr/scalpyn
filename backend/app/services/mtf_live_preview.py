@@ -85,7 +85,8 @@ class LivePreview:
         preview = forming_preview(self.seed['symbol'], self.raw, self.seed['frames'], self.cfg,
                                   now, analysis.get('spread_pct'), analysis.get('btc_trend'),
                                   indicators=self.seed['indicator_config'], families=self.families,
-                                  windows=self.windows, flow=analysis.get('pump_flow') if self.cfg.schema_version == 'mtf_chart_v3' else None)
+                                  windows=self.windows, flow=analysis.get('pump_flow') if self.cfg.schema_version == 'mtf_chart_v3' else None,
+                                  profile_score=analysis.get('score') if (analysis.get('score') or {}).get('source') == 'profile_score_v1' else None)
         preview.update(delivery='stream', source_event_at=stamp)
         return dict(type='preview', symbol=self.seed['symbol'], config_hash=analysis['config_hash'],
                     profile_hash=analysis.get('profile_hash'), profile_id=analysis.get('profile_id'),

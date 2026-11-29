@@ -131,9 +131,18 @@ def build_diagnostics(result, frames, cfg, as_of, spread, btc_trend, *, ratio=No
     checks.append(check('risk_reward', 'Retorno/risco líquido mínimo', plan.get('rr_net') if plan else None, '>=',
                         cfg.min_rr_net, role='veto', unit='ratio', enabled=cfg.veto_filters.risk_reward, waiting=plan_wait))
     checks.append(check('plan', 'Plano disponível', bool(plan) if evaluated else None, '=', True, waiting=pending_plan))
-    checks.append(check('score', 'Score mínimo', result['score']['total'] if evaluated else None, '>=', cfg.min_score,
-                        unit='points', waiting=waiting_data, note='Vetos ativos zeram o score final.'))
-    if evaluated:
+    canonical = result['score'].get('source') == 'profile_score_v1'
+    if canonical:
+        score = result['score']
+        row = check('profile_score', 'Critério de score do perfil',
+                    score.get('gate_passed') if score.get('available') else None, '=', True,
+                    note='Usa a avaliação da Watchlist. Sem condição de score configurada, não acrescenta mínimo.')
+        row['profile_score'] = score
+        checks.append(row)
+    else:
+        checks.append(check('score', 'Score mínimo legado', result['score']['total'] if evaluated else None, '>=', cfg.min_score,
+                            unit='points', waiting=waiting_data, note='Rubrica histórica MTF.'))
+    if evaluated and not canonical:
         for key, label in [('trend', 'Estrutura de alta'), ('force', 'Candle de força'), ('zone', 'Proximidade do suporte'),
                            ('rejection', 'Rejeição no suporte'), ('trigger', 'Padrão de gatilho')]:
             row = check('score:'+key, label, flags[key], '=', True, role='score',

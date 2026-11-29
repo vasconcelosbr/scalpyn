@@ -1548,6 +1548,7 @@ def _decision_metrics(asset: dict, processed: dict) -> dict:
         "volume_24h": asset.get("volume_24h"),
         "market_cap": asset.get("market_cap"),
         "score_components": score_components,
+        "score_provenance": asset.get('_score_provenance'),
         "score_classification": score.get("classification"),
         "signal_direction": (processed.get("signal") or {}).get("direction"),
         # Observational lineage only. These keys remain top-level and are
@@ -3144,6 +3145,15 @@ async def _apply_robust_authoritative_scoring(
                 symbol, exc,
             )
 
+        # MTF_CANONICAL_PROFILE_SCORE: freeze the actual scoring input identity;
+        # readers must never attribute an old score to today's matrix.
+        from ..services.profile_runtime_config import canonical_hash
+        asset['_score_provenance'] = {
+            'matrix_hash': canonical_hash(score_config or DEFAULT_SCORE),
+            'available': new_score is not None,
+            'breakdown': dict(getattr(result, 'components', {}) or {}),
+        }
+
         # Emit retained Phase 1 metrics for every symbol with envelopes.
         if envelopes and emit_metrics:
             try:
@@ -3194,6 +3204,7 @@ async def _apply_robust_authoritative_scoring(
                 "matched_rule_ids": matched_rule_ids,
                 "evaluated_rule_ids": list(getattr(result, "evaluated_rule_ids", []) or []),
             }
+            asset['_score_provenance']['breakdown'] = dict(asset['_score_components'])
             for field, value in component_fields.items():
                 if value is None:
                     continue

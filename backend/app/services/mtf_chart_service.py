@@ -77,6 +77,14 @@ async def display_members(db, user_id, watchlist_id: str) -> list[dict]:
     if watchlist_id == 'l3-consolidated':
         from .l3_profile_consolidation import load_l3_profile_consolidation
         return (await load_l3_profile_consolidation(db, user_id=user_id))['items']
+    wl = await db.scalar(select(PipelineWatchlist).where(
+        PipelineWatchlist.id == UUID(watchlist_id), PipelineWatchlist.user_id == user_id,
+        PipelineWatchlist.market_mode == 'spot'))
+    if wl is not None and wl.level == 'L3':
+        from .profile_display_status import load_profile_display_rows
+        return [{**r, 'profile_id': str(r['profile_id']), 'watchlist_id': str(wl.id)}
+                for r in await load_profile_display_rows(db, user_id=user_id, watchlist_id=wl.id)
+                if r['status'] == 'approved']
     return await members(db, user_id, watchlist_id)
 
 
@@ -171,11 +179,11 @@ async def prepared(raw, tf, cutoff, indicators, families, cfg, history=None):
     return result
 
 
-async def chart_data(db, user_id, symbol, profile_id, cfg, include_display=True):
+async def chart_data(db, user_id, symbol, profile_id, cfg, include_display=True, watchlist_id=None):
     from .market_data_service import market_data_service
     if cfg.schema_version == 'mtf_chart_v3':
         from .mtf_chart_v3 import chart_data_v3
-        return await chart_data_v3(db, user_id, symbol, profile_id, cfg, include_display)
+        return await chart_data_v3(db, user_id, symbol, profile_id, cfg, include_display, watchlist_id=watchlist_id)
     profile, indicators, identity, families, names = await profile_context(db, user_id, profile_id, include_display)
     indicators, identity = effective_indicators(indicators, identity, cfg)
     # Close snapshots first, then collect live context; observed_at is never
@@ -210,11 +218,13 @@ async def chart_data(db, user_id, symbol, profile_id, cfg, include_display=True)
     btc_trend = btc_context["frames"][cfg.btc_trend_timeframe]["trend"]
     book = await market_data_service.fetch_orderbook_metrics(symbol)
     spread = book.get("spread_pct") if book.get("market_data_source") in ("gate.io", "gate") else None
-    analysis = evaluate(symbol, frames, cfg, cutoff, spread, btc_trend)
+    from .mtf_profile_score import load_profile_score
+    profile_score = await load_profile_score(db, user_id=user_id, symbol=symbol, profile=profile,
+                                             cfg=cfg, now=now, watchlist_id=watchlist_id)
+    analysis = evaluate(symbol, frames, cfg, cutoff, spread, btc_trend, profile_score=profile_score)
     if now-cutoff > cfg.stale_tf_multiplier*TF_SECONDS["5m"]:
         analysis["vetoes"].append("DATA_STALE:5m")
         analysis["status"] = "NO_TRADE"
-        analysis["score"]["total"] = 0
     analysis["observed_at_utc"] = datetime.now(timezone.utc).isoformat()
     analysis["config_hash"] = canonical_hash(cfg.engine_dump())
     analysis["indicator_identity"] = identity
@@ -247,7 +257,7 @@ async def chart_data(db, user_id, symbol, profile_id, cfg, include_display=True)
                 'as_of': analysis['observed_at_utc']}
     from .mtf_forming_preview import forming_preview
     preview = await asyncio.to_thread(forming_preview, symbol, raw, frames, cfg, now, spread, btc_trend,
-                                     indicators=indicators, families=families,
+                                     indicators=indicators, families=families, profile_score=profile_score,
                                      windows={tf: calculation_window(indicators, tf) for tf in raw})
     for tf, frame in frames.items():
         display_zones = frame_zones(frame, tf, cfg, frames['5m']['candles'][-1]['close']) if frames['5m']['candles'] and frame.get('atr') else []
@@ -356,7 +366,8 @@ async def persist_evaluation(db, user_id, watchlist_id, data, cfg):
     await record_data(db, user_id, watchlist_id, data, cfg)
     identity = canonical_hash({k: payload.get(k) for k in (
         "symbol", "profile_id", "profile_hash", "config_hash", "engine_version", "candle_closed_5m")}|{
-        "user_id": str(user_id), "watchlist_id": watchlist_id, "indicator_identity": payload["indicator_identity"]})
+        "user_id": str(user_id), "watchlist_id": watchlist_id, "indicator_identity": payload["indicator_identity"],
+        **({'profile_score': payload['score']} if payload.get('score', {}).get('source') == 'profile_score_v1' else {})})
     eid = uuid4()
     payload["evaluation_id"] = str(eid)
     payload["watchlist_id"] = watchlist_id

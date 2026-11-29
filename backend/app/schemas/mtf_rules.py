@@ -216,12 +216,12 @@ def conditions(node):
             yield from conditions(child)
 
 
-def all_conditions(rules):
+def all_conditions(rules, *, include_scoring=True):
     for root in [
         rules.armed,
         rules.trigger,
         *rules.vetoes,
-        *(s.when for s in rules.scoring),
+        *(s.when for s in rules.scoring if include_scoring),
     ]:
         yield from conditions(root)
 

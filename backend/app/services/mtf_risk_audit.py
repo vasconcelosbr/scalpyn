@@ -116,7 +116,7 @@ def finalize(result, frames, cfg, cutoff, *, preview=False):
     elif evidence['status'] != 'PASS' and result['status'] == 'TRIGGERED':
         result['status'] = 'ARMED'
     result['vetoes'].extend('RISK_AUDIT:'+r['id'] for r in structural)
-    if structural:
+    if structural and result['score'].get('source') != 'profile_score_v1':
         result['score']['total'] = 0
     result['trigger_diagnostics']['checks'].extend(evidence['checks'])
     result['trigger_diagnostics']['status'] = result['status']
@@ -141,12 +141,18 @@ def publication(analysis, cfg, now):
                 and analysis.get('config_hash') == expected and valid
                 and evidence.get('status') == 'PASS' and evidence.get('version') == VERSION
                 and evidence.get('preview') is False)
+    from .mtf_profile_score import current_score, VERSION as SCORE_VERSION
+    score = current_score(analysis.get('score') or {}, now)
+    eligible = bool(eligible and score.get('source') == SCORE_VERSION
+                    and score.get('available') and score.get('gate_passed'))
     analysis['signal_contract'] = dict(
         signal_id=canonical_hash({k: analysis.get(k) for k in
-                                 ('symbol', 'profile_id', 'config_hash', 'candle_close_at_utc')}),
+                                 ('symbol', 'profile_id', 'config_hash', 'candle_close_at_utc')} |
+                                 {'score_decision_id': score.get('decision_id'), 'score_matrix_hash': score.get('matrix_hash')}),
         signal_status=analysis.get('status'), eligible=eligible, confirmed_at=close,
         expires_at=expires, config_hash=analysis.get('config_hash'),
         audit_version=evidence.get('version'), evaluated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(),
+        score_source=score.get('source'), score_decision_id=score.get('decision_id'),
         operational_effect=False)
     if evidence:
         evidence['config_hash'] = analysis.get('config_hash')

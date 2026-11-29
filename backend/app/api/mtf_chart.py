@@ -115,7 +115,7 @@ async def watchlist(response: Response, watchlist_id: str, db: AsyncSession = De
                 'as_of': display['as_of'], 'snapshot_id': canonical_hash(items),
                 'executable': False, 'execution_authority': False}
     try:
-        items = await service.members(db, uid, watchlist_id)
+        items = await service.display_members(db, uid, watchlist_id)
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
     latest = await service.latest_evaluations(db, uid, watchlist_id)
@@ -123,13 +123,21 @@ async def watchlist(response: Response, watchlist_id: str, db: AsyncSession = De
     from ..services.profile_runtime_config import canonical_hash
     expected_hash = canonical_hash(cfg.engine_dump())
     now = datetime.now(timezone.utc).timestamp()
+    from ..services.mtf_profile_score import enrich_member_scores
+    items = await enrich_member_scores(db, user_id=uid, items=items, cfg=cfg,
+                                      now=datetime.fromtimestamp(now, timezone.utc))
+    scores = {item['symbol']: item['profile_score'] for item in items}
     for analysis in latest.values():
         closed_at = analysis.get('candle_close_at_utc')
         stale = not closed_at or now-datetime.fromisoformat(closed_at).timestamp() > cfg.stale_tf_multiplier*service.TF_SECONDS[cfg.stage("trigger")]
-        if stale or analysis.get('config_hash') != expected_hash:
+        current = scores.get(analysis['symbol']) or {}
+        frozen = analysis.get('score') or {}
+        score_changed = (not current.get('available') or frozen.get('source') != 'profile_score_v1'
+                         or any(frozen.get(k) != current.get(k) for k in
+                                ('decision_id', 'matrix_hash', 'profile_hash', 'watchlist_id')))
+        if stale or analysis.get('config_hash') != expected_hash or score_changed:
             analysis['status'] = 'NO_TRADE'
-            analysis['score']['total'] = 0
-            analysis['vetoes'] = list(analysis['vetoes']) + ['EVALUATION_STALE' if stale else 'CONFIG_CHANGED']
+            analysis['vetoes'] = list(analysis['vetoes']) + ['PROFILE_SCORE_EVALUATION_CHANGED' if score_changed else 'EVALUATION_STALE' if stale else 'CONFIG_CHANGED']
     from ..services.mtf_risk_audit import publication
     for analysis in latest.values():
         publication(analysis, cfg, now)
@@ -151,12 +159,18 @@ async def chart(response: Response, symbol: str, watchlist_id: str, profile_id: 
         member = next((m for m in items if m["symbol"] == symbol), None)
         if member is None:
             raise HTTPException(404, "ASSET_NO_LONGER_IN_WATCHLIST")
-        data = await service.chart_data(db, uid, symbol, profile_id or member.get("profile_id"), cfg)
+        if profile_id and str(profile_id) != str(member.get('profile_id')):
+            raise HTTPException(409, 'REFERENCE_PROFILE_CHANGED')
+        data = await service.chart_data(db, uid, symbol, member.get("profile_id"), cfg,
+                                       watchlist_id=member.get('watchlist_id') or watchlist_id)
         from ..services.mtf_structure import structure_context
         data = {**data, 'structure_context': structure_context(data, cfg)}
         # A cold chart can outlive an L3 authorization while computing history.
-        if not any(m['symbol'] == symbol for m in await service.display_members(db, uid, watchlist_id)):
+        refreshed = next((m for m in await service.display_members(db, uid, watchlist_id) if m['symbol'] == symbol), None)
+        if refreshed is None:
             raise HTTPException(404, 'ASSET_NO_LONGER_IN_WATCHLIST')
+        if str(refreshed.get('profile_id')) != str(member.get('profile_id')):
+            raise HTTPException(409, 'REFERENCE_PROFILE_CHANGED')
         return service.chart_transport(data, context={'user_id': str(uid), 'watchlist_id': watchlist_id,
             'symbol': symbol, 'profile_id': str(profile_id or member.get('profile_id'))},
             since=since, max_entries=cfg.max_assets_per_watchlist * len(service.TF_SECONDS))

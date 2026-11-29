@@ -202,6 +202,11 @@ def explain_diagnostics(result, frames, cfg, cutoff, *, preview=False):
             detail["method"] = PIVOT_METHOD
         row["label"] = TITLES.get(key, row["label"])
         row["explanation"] = detail
+        if key == 'profile_score':
+            score = row.get('profile_score') or {}
+            detail.update(description='Score calculado pelo perfil e persistido na avaliação da Watchlist.',
+                method='Reutiliza o valor e o resultado dos grupos de regras de score do perfil, preservando E/OU. Os vetos MTF são independentes.',
+                parameters={'gates': score.get('gates', [])}, evidence=score, timeframes=[])
     by_id = {row["id"]: row for row in diagnostic["checks"]}
     def leaf_ids(tree):
         if "check_id" in tree:
