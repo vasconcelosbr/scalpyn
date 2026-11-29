@@ -52,7 +52,7 @@ def snapshot(data, member, cfg, history_cfg, scheduled_at):
     observed = utc(data.get('captured_at') or analysis['observed_at_utc'])
     indicators, frames = [], {}
     reasons = list(analysis.get('data_errors', {}).values())
-    reasons += [v for v in analysis.get('vetoes', []) if v.startswith(('DATA_', 'BTC_CONTEXT_UNAVAILABLE', 'RULE_DATA_UNAVAILABLE'))]
+    reasons += [v for v in analysis.get('vetoes', []) if v.startswith(('DATA_', 'BTC_CONTEXT_UNAVAILABLE', 'RULE_DATA_UNAVAILABLE', 'PROFILE_SCORE_UNAVAILABLE'))]
     for tf, frame in data['frames'].items():
         candles = frame.get('candles', [])
         frames[tf] = {k: v for k,v in frame.items() if k not in ('candles','indicators')}
@@ -113,7 +113,8 @@ async def capture(db, uid, wid, member, scheduled_at):
         return False
     if await db.scalar(text('SELECT id FROM mtf_history_observations WHERE identity=:key'), {'key': identity}):
         return False
-    data = await chart.chart_data(db, uid, member['symbol'], member.get('profile_id'), cfg, include_display=False)
+    data = await chart.chart_data(db, uid, member['symbol'], member.get('profile_id'), cfg, include_display=False,
+                                  watchlist_id=member.get('watchlist_id') or wid)
     # Display enrichment is outside chart_data: scores, gates, plans and their
     # identities are already finalized, including unavailable profile inputs.
     if cfg.schema_version != 'mtf_chart_v3':

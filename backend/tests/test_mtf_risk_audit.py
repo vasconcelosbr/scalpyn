@@ -24,6 +24,8 @@ def fixture():
 
 def test_pass_and_read_time_contract():
     cfg, frames, r = fixture()
+    r['score'].update(source='profile_score_v1', available=True, gate_passed=True,
+                      evaluated_at='1970-01-01T04:00:00+00:00', valid_until='1970-01-01T04:10:00+00:00')
     finalize(r, frames, cfg, 14400)
     assert r['risk_audit']['status'] == 'PASS'
     publication(r,cfg,14401)
@@ -33,6 +35,13 @@ def test_pass_and_read_time_contract():
     assert not r['signal_contract']['eligible'] and r['signal_contract']['signal_id']==sid
     r['config_hash']='old'
     publication(r,cfg,14401)
+    assert not r['signal_contract']['eligible']
+
+
+def test_legacy_score_is_not_live_publication_authority():
+    cfg, frames, r = fixture()
+    finalize(r, frames, cfg, 14400)
+    publication(r, cfg, 14401)
     assert not r['signal_contract']['eligible']
 
 

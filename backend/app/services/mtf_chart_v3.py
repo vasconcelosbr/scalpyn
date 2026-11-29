@@ -34,7 +34,7 @@ def calculate_frames(raw, cfg, cutoff, *, forming_at=None):
     }
     required |= {
         o.ref.split(".", 1)[1]
-        for c in all_conditions(cfg.rules)
+        for c in all_conditions(cfg.rules, include_scoring=False)
         if c.enabled
         for o in (c.left, c.right)
         if o.ref and o.ref.startswith("indicators.")
@@ -147,7 +147,7 @@ def calculate_frames(raw, cfg, cutoff, *, forming_at=None):
     return frames, series, errors
 
 
-async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display):
+async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watchlist_id=None):
     from . import mtf_chart_service as service
     from .market_data_service import market_data_service
 
@@ -230,13 +230,15 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display):
         else None
     )
     flow = await load_context(db, uid, symbol, iso(cutoff), cfg.pump_flow)
+    from .mtf_profile_score import load_profile_score
+    profile_score = await load_profile_score(db, user_id=uid, symbol=symbol, profile=profile,
+                                             cfg=cfg, now=now, watchlist_id=watchlist_id)
     analysis = evaluate(
-        symbol, frames, cfg, cutoff, spread, btc, rule_series=series, flow=flow
+        symbol, frames, cfg, cutoff, spread, btc, rule_series=series, flow=flow, profile_score=profile_score
     )
     if now - cutoff > cfg.stale_tf_multiplier * DURATIONS[trigger]:
         analysis["vetoes"].append("DATA_STALE:" + trigger)
         analysis["status"] = "NO_TRADE"
-        analysis["score"]["total"] = 0
     analysis.update(
         observed_at_utc=iso(now),
         config_hash=identity,
@@ -292,7 +294,7 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display):
     from .mtf_forming_preview import forming_preview
     preview_flow = await load_context(db, uid, symbol, iso(now), cfg.pump_flow)
     data['forming_preview'] = await asyncio.to_thread(forming_preview, symbol, raw, frames, cfg, now,
-                                                     spread, btc, flow=preview_flow)
+                                                     spread, btc, flow=preview_flow, profile_score=profile_score)
     for tf, frame in frames.items():
         frame["zones"] = (
             frame_zones(frame, tf, cfg, frames[trigger]["candles"][-1]["close"])

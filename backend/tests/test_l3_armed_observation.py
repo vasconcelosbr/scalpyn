@@ -30,6 +30,11 @@ def context():
     analysis = dict(status='ARMED', profile_id=str(pid), profile_hash=canonical_hash({}),
                     config_hash=canonical_hash(cfg.engine_dump()), indicator_identity=identity,
                     engine_version=service.ENGINE_VERSION, candle_close_at_utc=NOW.isoformat())
+    score = dict(source='profile_score_v1', total=62, available=True, gate_passed=True,
+                 decision_id='decision', matrix_hash='matrix', profile_hash=canonical_hash({}),
+                 evaluated_at=NOW.isoformat(), valid_until=(NOW+timedelta(minutes=5)).isoformat())
+    item['profile_score'] = copy.deepcopy(score)
+    analysis['score'] = score
     row = dict(id=uuid4(), symbol='BTC_USDT', profile_id=str(pid), observed_at=NOW,
                status='ARMED', quality='current', analysis=analysis)
     kwargs = dict(now=NOW, cfg=cfg, profile_hashes={str(pid):canonical_hash({})}, indicator_identity=identity)
@@ -37,10 +42,18 @@ def context():
 
 
 @pytest.mark.parametrize('state', ['WAIT','ARMED','TRIGGERED','NO_TRADE'])
-def test_current_status_is_preserved_without_new_scoring_gates(state):
+def test_current_status_is_preserved_with_same_profile_score_evaluation(state):
     _,_,_,item,row,kwargs = context()
     row['status'] = row['analysis']['status'] = state
     assert service.reading(item,row,**kwargs)['status'] == state
+
+
+def test_new_profile_decision_invalidates_old_mtf_state():
+    _,_,_,item,row,kwargs = context()
+    item['profile_score']['decision_id'] = 'new'
+    result = service.reading(item,row,**kwargs)
+    assert result['status'] is None
+    assert 'PROFILE_SCORE_EVALUATION_CHANGED' in result['reason_codes']
 
 
 @pytest.mark.parametrize('change,reason', [
@@ -83,6 +96,8 @@ def test_real_database_latest_reference_and_full_universe(database, monkeypatch)
     base=dict(id='l3-consolidated',items=items,awaiting_data_items=pending,total=len(items),awaiting_data_count=1,as_of=NOW.isoformat())
     monkeypatch.setattr(service,'load_l3_profile_consolidation',AsyncMock(return_value=base))
     monkeypatch.setattr(service,'load_config',AsyncMock(return_value=kwargs['cfg']))
+    async def scores(db, **kw): return kw['items']
+    monkeypatch.setattr('app.services.mtf_profile_score.enrich_member_scores', scores)
     def insert(symbol,*,at=NOW,state='ARMED',owner=uid,profile=pid,wid='l3-consolidated',id=None):
         a={**row['analysis'],'status':state,'profile_id':str(profile)}
         db.execute(sa.text('''INSERT INTO mtf_history_observations

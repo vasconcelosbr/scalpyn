@@ -27,8 +27,11 @@ async def authorized_seed(uid, request):
         member = next((m for m in members if m['symbol'] == request['symbol']), None)
         if member is None:
             raise ValueError('ASSET_NO_LONGER_IN_WATCHLIST')
-        profile = request.get('profile_id') or member.get('profile_id')
-        seed = await chart.chart_data(db, uid, request['symbol'], profile, cfg)
+        profile = member.get('profile_id')
+        if request.get('profile_id') and str(request['profile_id']) != str(profile):
+            raise ValueError('REFERENCE_PROFILE_CHANGED')
+        seed = await chart.chart_data(db, uid, request['symbol'], profile, cfg,
+                                     watchlist_id=member.get('watchlist_id') or request['watchlist_id'])
         families, windows = None, None
         if cfg.schema_version != 'mtf_chart_v3':
             _, _, _, families, _ = await chart.profile_context(db, uid, profile)

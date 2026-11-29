@@ -24,6 +24,8 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
     def insert(id, profile, symbol, *, owner=uid, at=now, event='PROFILE_EVALUATION', metrics=None):
         payload = metrics if metrics is not None else {
             'price':id, 'historical_features':['unused feature registry'] * 2000,
+            'score_provenance': {'matrix_hash': str(id), 'available': True},
+            'score_components': {'momentum': id},
             'l3_authorization_contract_v3': {
                 'lineage':{'profile_id':str(profile)}, 'evaluated_at':at.isoformat(),
                 'sections':{'block_rules':{'blocks':[]}},
@@ -45,6 +47,8 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
     stmt=latest_profile_decisions_statement(user_id=uid,pairs=pairs)
     contract=DecisionLog.metrics['l3_authorization_contract_v3']
     legacy=(sa.select(DecisionLog.id,DecisionLog.symbol,DecisionLog.profile_id,DecisionLog.score,
+        DecisionLog.metrics['score_provenance'].label('score_provenance'),
+        DecisionLog.metrics['score_components'].label('score_components'),
         DecisionLog.metrics['price'].label('price'),contract['lineage'].label('lineage'),
         contract['evaluated_at'].label('evaluated_at'),contract['sections'].label('sections'),
         contract['profile_execution_contract']['profile_projection_hash'].label('profile_hash'))
@@ -57,6 +61,8 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
     new={r['id']:dict(r) for r in db.execute(stmt).mappings()}
     assert new==old and set(new)=={2,3,5}
     assert new[2]['lineage'] is None and new[2]['sections'] is None
+    assert new[5]['score_provenance'] == {'matrix_hash': '5', 'available': True}
+    assert new[5]['score_components'] == {'momentum': 5}
     assert not db.execute(latest_profile_decisions_statement(user_id=other,pairs={(p2,'BTC_USDT')})).all()
     assert not db.execute(latest_profile_decisions_statement(user_id=uid,pairs=set())).all()
 

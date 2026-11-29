@@ -15,6 +15,8 @@ def freeze_inputs(data, cfg):
                 for tf, f in data['frames'].items()},
         spread_pct=analysis.get('spread_pct'), btc_trend=analysis.get('btc_trend'),
         flow=deepcopy(analysis.get('pump_flow')), rule_series=deepcopy(data.get('rule_series') or {}))
+    if (analysis.get('score') or {}).get('source') == 'profile_score_v1':
+        material['profile_score'] = deepcopy(analysis['score'])
     return {**material, 'input_hash': canonical_hash(material)}
 
 
@@ -29,13 +31,14 @@ def replay(payload):
     cfg = MTFChartConfig.model_validate(inputs['config'])
     result = evaluate(inputs['symbol'], inputs['frames'], cfg, inputs['cutoff'],
                       inputs['spread_pct'], inputs['btc_trend'],
-                      rule_series=inputs['rule_series'], flow=inputs['flow'])
+                      rule_series=inputs['rule_series'], flow=inputs['flow'], profile_score=inputs.get('profile_score'))
     from .mtf_chart_engine import TF_SECONDS
     trigger = cfg.stage('trigger')
     if inputs['evaluated_at'] - inputs['cutoff'] > cfg.stale_tf_multiplier * TF_SECONDS[trigger]:
         result['vetoes'].append('DATA_STALE:' + trigger)
         result['status'] = 'NO_TRADE'
-        result['score']['total'] = 0
+        if inputs.get('profile_score') is None:
+            result['score']['total'] = 0
     keys = ('status', 'plan', 'score', 'vetoes', 'trigger_5m')
     matches = {key: result.get(key) == payload['analysis'].get(key) for key in keys}
     return {'status': 'MATCH' if all(matches.values()) else 'MISMATCH', 'scope': 'decision',

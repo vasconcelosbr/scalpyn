@@ -104,6 +104,8 @@ def latest_profile_decisions_statement(*, user_id, pairs):
     return select(
         DecisionLog.id, DecisionLog.symbol, DecisionLog.profile_id, DecisionLog.score,
         DecisionLog.metrics['price'].label('price'),
+        DecisionLog.metrics['score_provenance'].label('score_provenance'),
+        DecisionLog.metrics['score_components'].label('score_components'),
         contract['lineage'].label('lineage'),
         contract['evaluated_at'].label('evaluated_at'),
         contract['sections'].label('sections'),

@@ -195,7 +195,7 @@ def prepare_frame(candles, tf, as_of, indicator_config, families, cfg, window=No
             "atr": atr_map.get(closed[-1]["time"]) if closed else None}
 
 
-def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_pct: float | None, btc_trend: str | None, *, rule_series=None, flow=None, preview_at=None) -> dict[str, Any]:
+def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_pct: float | None, btc_trend: str | None, *, rule_series=None, flow=None, preview_at=None, profile_score=None) -> dict[str, Any]:
     structure_tf, zone_tf, trigger_tf = (cfg.stage(k) for k in ('structure','zone','trigger'))
     result: dict[str, Any] = {"symbol": symbol, "market": "spot", "mode": "SHADOW", "operational_effect": False,
         "engine_version": cfg.schema_version, "evaluated_at_utc": iso(as_of), "candle_closed_5m": None,
@@ -205,6 +205,9 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
         "vetoes": [], "status": "NO_TRADE", "explanation": []}
     from .mtf_trigger_diagnostics import build_diagnostics
     from .mtf_diagnostic_explanations import explain_diagnostics
+    if profile_score is not None:
+        from copy import deepcopy
+        result['score'] = deepcopy(profile_score)
     vetoes = result["vetoes"]
     closed_5m = frames.get(trigger_tf, {}).get("candles", [])
     if closed_5m:
@@ -300,7 +303,7 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
         for index, root in enumerate(cfg.rules.vetoes):
             before = len(rule_checks)
             if run(root, 'veto', 'VETO '+str(index+1)): vetoes.append('RULE_VETO:'+rule_checks[before]['id'])
-        for rule in cfg.rules.scoring:
+        for rule in (cfg.rules.scoring if profile_score is None else []):
             extra_components['rule:'+rule.id] = rule.points if run(rule.when, 'score', rule.id, rule.points) else 0
         result['rules_diagnostics'] = rule_checks
         result['stage_timeframes'] = cfg.timeframes.model_dump()
@@ -351,12 +354,19 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
     flags = {"trend": direction == "UP", "force": force and direction == "UP", "zone": near,
              "rejection": rejection and near, "trigger": bool(trigger), "volume": ratio is not None and ratio >= cfg.vol_mult,
              "rr": rr is not None and rr >= cfg.rr_bonus_threshold}
-    components = {k: cfg.score_weights[k] if v else 0 for k, v in flags.items()}
-    components.update(extra_components)
-    result["score"]["maximum"] += sum(r.points for r in cfg.rules.scoring) if cfg.rules else 0
-    score = 0 if vetoes else sum(components.values())
-    result["score"].update(total=score, raw=sum(components.values()), components=components)
-    result["status"] = "NO_TRADE" if vetoes else "TRIGGERED" if armed and confirmed and result["plan"] and score >= cfg.min_score else "ARMED" if armed else "WAIT"
+    if profile_score is None:
+        # Frozen legacy replays retain their original rubric, never used online.
+        components = {k: cfg.score_weights[k] if v else 0 for k, v in flags.items()}
+        components.update(extra_components)
+        result["score"]["maximum"] += sum(r.points for r in cfg.rules.scoring) if cfg.rules else 0
+        score = 0 if vetoes else sum(components.values())
+        result["score"].update(total=score, raw=sum(components.values()), components=components)
+        score_passed = score >= cfg.min_score
+    else:
+        score_passed = profile_score.get('available') is True and profile_score.get('gate_passed') is True
+        if not profile_score.get('available'):
+            vetoes.append('PROFILE_SCORE_UNAVAILABLE')
+    result["status"] = "NO_TRADE" if vetoes else "TRIGGERED" if armed and confirmed and result["plan"] and score_passed else "ARMED" if armed else "WAIT"
     result["explanation"] = [
         f"Estrutura do {structure_tf.upper()}: {dict(UP='alta', DOWN='baixa', RANGE='lateral')[direction]}; pivôs confirmados: {', '.join(result['context_4h']['last_pivots']) or 'indisponíveis'}.",
         f"Preço próximo do suporte do {zone_tf.upper()}." if near else f"Aguardando aproximação de uma zona confirmada do {zone_tf.upper()}.",

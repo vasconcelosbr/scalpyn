@@ -9,7 +9,7 @@ from .profile_runtime_config import canonical_hash
 
 
 def forming_preview(symbol, raw, official_frames, cfg, now, spread, btc_trend,
-                    *, indicators=None, families=None, windows=None, flow=None):
+                    *, indicators=None, families=None, windows=None, flow=None, profile_score=None):
     trigger = cfg.stage('trigger')
     duration = TF_SECONDS[trigger]
     result = dict(version='mtf_forming_preview_v1', symbol=symbol,
@@ -40,8 +40,10 @@ def forming_preview(symbol, raw, official_frames, cfg, now, spread, btc_trend,
         # An open candle cannot confirm pivots or silently move the structural basis.
         for tf, frame in frames.items():
             frame['pivots'] = deepcopy(official_frames.get(tf, {}).get('pivots', []))
+        from .mtf_profile_score import current_score
         projected = evaluate(symbol, frames, cfg, now, spread, btc_trend,
-                             rule_series=series, flow=flow, preview_at=now)
+                             rule_series=series, flow=flow, preview_at=now,
+                             profile_score=current_score(profile_score, now) if profile_score is not None else None)
         diagnostic = deepcopy(projected['trigger_diagnostics'])
         for row in diagnostic['checks']:
             if row['id'] == 'trigger':

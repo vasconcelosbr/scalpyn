@@ -7,6 +7,15 @@
   },
   "required_features": [
     {
+      "id": "mtf-canonical-profile-score",
+      "description": "One persisted profile score for Watchlist and MTF; vetoes preserve score, frozen history preserves legacy semantics.",
+      "files": [
+        {"path":"backend/app/services/mtf_profile_score.py","contains_all":["MTF_CANONICAL_PROFILE_SCORE", "PROFILE_SCORE_MATRIX_CHANGED", "def project_score", "async def enrich_member_scores"]},
+        {"path":"backend/app/tasks/pipeline_scan.py","contains_all":["asset['_score_provenance']", "MTF_CANONICAL_PROFILE_SCORE"]},
+        {"path":"backend/tests/test_mtf_profile_score.py","contains_all":["test_mtf_veto_does_not_zero_profile_score_and_legacy_minimum_is_ignored", "test_missing_score_and_failed_profile_gate_block_trigger_without_legacy_fallback", "test_actual_watchlist_score_boundary_is_reused", "test_frozen_score_replay_preserves_source_without_current_lookup"]}
+      ]
+    },
+    {
       "id": "mtf-mixed-structure-presentation",
       "description": "Display RANGE with latest HH and LL as mixed structure with timeframe and pivot explanation, without changing strategy state.",
       "files": [

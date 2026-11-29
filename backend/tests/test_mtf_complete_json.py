@@ -346,7 +346,9 @@ async def test_v3_chart_uses_owned_contract_without_global_indicator_reads(
     data = await chart.chart_data(
         object(), uid, "BTC_USDT", None, cfg, include_display=False
     )
-    assert data["analysis"]["status"] == "TRIGGERED"
+    assert data["analysis"]["status"] == "NO_TRADE"
+    assert data['analysis']['score']['total'] is None
+    assert 'PROFILE_SCORE_UNAVAILABLE' in data['analysis']['vetoes']
     assert 'forming_preview' not in data
     assert data["analysis"]["engine_version"] == "mtf_chart_v3"
     assert data["analysis"]["indicator_identity"] == mtf_indicator_identity(cfg, uid)
