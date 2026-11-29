@@ -46,4 +46,8 @@ test('valid context uses its own timeframe and latest pivots; expired context ca
   assert(html.includes('Estrutura 1H'));assert(html.includes('Estrutura mista'));
   const expired=renderToStaticMarkup(createElement(MTFStructurePanel,{analysis,context:{...c,valid_until:'2000-01-01T00:00:00Z'}}));
   assert(!expired.includes('Estrutura mista'));assert(expired.includes('Alta'));
+  const wrongFrame={...analysis,context_4h:{...analysis.context_4h,trend:'RANGE',last_pivots:['HH','LL']}};
+  const emptyContext={...c,frames:{...c.frames,'1h':{...c.frames['1h'],pivots:[]}}};
+  const unavailable=renderToStaticMarkup(createElement(MTFStructurePanel,{analysis:wrongFrame,context:emptyContext}));
+  assert(!unavailable.includes('Estrutura mista'));assert(unavailable.includes('Pivôs indisponíveis'));
 });

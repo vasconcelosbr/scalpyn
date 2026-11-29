@@ -18,7 +18,11 @@ function Conflict({context,compact=false}:{context:StructureContext|null;compact
 }
 const structureTimeframe=(analysis?:Analysis|null,context?:StructureContext|null)=>context?.stage_timeframes?.structure??analysis?.stage_timeframes?.structure??'4h';
 const directionOf=(analysis?:Analysis|null,context?:StructureContext|null)=>context?context.frames[structureTimeframe(analysis,context)]?.trend:analysis?.context_4h.last_pivots?.length?analysis.context_4h.trend:null;
-const sequenceOf=(analysis?:Analysis|null,context?:StructureContext|null)=>context?.frames[structureTimeframe(analysis,context)]?.pivots.length?context.frames[structureTimeframe(analysis,context)]!.pivots.map(p=>p.label):analysis?.context_4h.last_pivots??[];
+const sequenceOf=(analysis?:Analysis|null,context?:StructureContext|null)=>{
+  const tf=structureTimeframe(analysis,context), points=context?.frames[tf]?.pivots;
+  if(points?.length)return points.map(p=>p.label);
+  return tf===(analysis?.stage_timeframes?.structure??'4h')?analysis?.context_4h.last_pivots??[]:[];
+};
 const tone=(analysis?:Analysis|null,context?:StructureContext|null)=>context?.conflict===true?'mtf-structure-conflicted':context?.conflict===false?analysis?.context_4h.trend==='UP'?'positive':analysis?.context_4h.trend==='DOWN'?'negative':'':'';
 
 export function MTFStructureCompact({analysis,context:value}:{analysis?:Analysis|null;context?:StructureContext|null}) {
