@@ -123,7 +123,7 @@ async def load_profile_score(db, *, user_id, symbol, profile, cfg, now, watchlis
         return unavailable('PROFILE_SCORE_WATCHLIST_REQUIRED')
     config = await config_service.get_config(db, 'score', user_id) or DEFAULT_SCORE
     return project_score(row, profile=profile, watchlist=watchlist, score_config=config, cfg=cfg,
-                         now=datetime.fromtimestamp(now, timezone.utc))
+                         now=datetime.now(timezone.utc))
 
 
 async def enrich_member_scores(db, *, user_id, items, cfg, now):
@@ -144,13 +144,15 @@ async def enrich_member_scores(db, *, user_id, items, cfg, now):
     watchlists = (await db.execute(select(PipelineWatchlist).where(
         PipelineWatchlist.user_id == user_id, PipelineWatchlist.profile_id.in_({p for p, _ in pairs})))).scalars().all()
     watchlists = {str(w.id): w for w in watchlists}
-    rows = (await db.execute(latest_profile_decisions_statement(user_id=user_id, pairs=pairs))).mappings().all()
-    rows = {(str(r['profile_id']), r['symbol']): r for r in rows}
+    decision_ids = {int(i['decision_id']) for i in items if i.get('decision_id') is not None}
+    rows = (await db.execute(latest_profile_decisions_statement(
+        user_id=user_id, pairs=pairs, decision_ids=decision_ids))).mappings().all()
+    rows = {(str(r['profile_id']), r['symbol'], str(r['id'])): r for r in rows}
     config = await config_service.get_config(db, 'score', user_id) or DEFAULT_SCORE
     result = []
     for item in items:
         profile = profiles.get(str(item.get('profile_id')))
-        row = rows.get((str(item.get('profile_id')), item['symbol']))
+        row = rows.get((str(item.get('profile_id')), item['symbol'], str(item.get('decision_id'))))
         lineage_id = str((row.get('lineage') or {}).get('watchlist_id')) if row else None
         watchlist = watchlists.get(lineage_id)
         if profile and watchlist and (not item.get('watchlist_id') or str(item['watchlist_id']) == lineage_id):

@@ -82,7 +82,7 @@ export interface Analysis {
   candle_closed_5m: string | null; candle_close_at_utc?: string; config_hash: string; mode: 'SHADOW'; operational_effect: false;
   context_4h: { trend: string; last_pivots: string[]; strength: string; last_candle_pattern: string | null };
   zone_1h: Zone | null; zones: Zone[]; trigger_5m: (Pattern & { volume_ratio: number | null; type: string }) | null;
-  plan: Plan | null; score: { total: number; raw?: number | null; maximum: number; components: Record<string, number>; calibrated: false };
+  plan: Plan | null; score: ProfileScore;
   vetoes: string[]; explanation: string[]; unavailable_profile_indicators: string[]; spread_pct: number | null; btc_trend: string | null;
 }
 export interface FormingPreview {
@@ -95,7 +95,14 @@ export interface FormingPreview {
 export interface ChartData { forming_preview?: FormingPreview; structure_context?: StructureContext | null; symbol: string; frames: Record<string, Frame>; analysis: Analysis; as_of: string; profile: Profile | null; indicator_config: Record<string, unknown>; cursor?: string; transport?: 'full'|'delta'; price_format?: {precision: number; min_move: number; source: string} | null }
 export interface Profile { id: string; name: string; default_timeframe?: string }
 export interface Watchlist { id: string; name: string; profile_id?: string }
-export interface Asset { structure_context?: StructureContext | null; symbol: string; current_price?: number | null; price_snapshot_at?: string | null; alpha_score?: number | null; profile_id?: string; mtf?: Analysis | null }
+export interface ProfileScore {
+  source?: string; total: number | null; raw?: number | null; maximum?: number | null;
+  components: Record<string, number>; calibrated?: false; available?: boolean; gate_passed?: boolean;
+  profile_id?: string; profile_name?: string; watchlist_id?: string; decision_id?: string;
+  evaluated_at?: string; valid_until?: string; matrix_hash?: string; profile_hash?: string;
+  gates?: unknown[]; reasons?: string[]; breakdown?: Record<string, unknown>;
+}
+export interface Asset { profile_score?: ProfileScore; structure_context?: StructureContext | null; symbol: string; current_price?: number | null; price_snapshot_at?: string | null; alpha_score?: number | null; profile_id?: string; mtf?: Analysis | null }
 export interface IndicatorInstance { family:string; output:string; parameters:Record<string,unknown>; timeframe:Timeframe; enabled:boolean; display:boolean; sample_window:number }
 export interface RuleOperand { ref?:string; value?:number|string|boolean|number[] }
 export interface RuleCondition { id:string; label:string; enabled?:boolean; left:RuleOperand; operator:string; right:RuleOperand }
@@ -224,7 +231,11 @@ export function reasonLabel(code: string, config?: Presentation, checks?: Trigge
     const states: Record<DiagnosticState,string> = {PASS:'atendido',FAIL:'reprovado',UNAVAILABLE:'dado indisponível',WAITING:'aguardando',DISABLED:'desativado'};
     return `${title}: ${diagnosticTitle(check)}${tf} — ${states[check.state]}`;
   }
-  const label = config?.reason_labels[key] ?? (key === 'INVALID_PLAN' ? 'Plano inválido: entrada, stop ou risco inconsistente' : 'Condição de análise indisponível');
+  const scoreReasons: Record<string,string> = {
+    PROFILE_SCORE_UNAVAILABLE: 'Score do perfil indisponível: aguardando avaliação válida da Watchlist',
+    PROFILE_SCORE_GATE_FAILED: 'A avaliação não atende ao critério de score configurado no perfil',
+  };
+  const label = config?.reason_labels[key] ?? scoreReasons[key] ?? (key === 'INVALID_PLAN' ? 'Plano inválido: entrada, stop ou risco inconsistente' : 'Condição de análise indisponível');
   return suffix ? `${label} (${suffix.toUpperCase()})` : label;
 }
 

@@ -1,5 +1,5 @@
 type Check = {id:string;label:string;role:string;state:string;actual:unknown;expected:unknown;note?:string};
-type Analysis = {status?:string;mode?:string;operational_effect?:boolean;explanation?:string[];
+type Analysis = {score?:{source?:string};status?:string;mode?:string;operational_effect?:boolean;explanation?:string[];
   btc_context?:{exempt?:boolean};trigger_diagnostics?:{checks?:Check[]}};
 type Frame = {atr?:number;last_closed_candle?:{close?:number}};
 const value=(v:unknown)=>v==null?'Não disponível':typeof v==='object'?JSON.stringify(v):String(v);
@@ -8,7 +8,7 @@ export function MTFDecisionEvidence({payload,replay}:{payload:Record<string,unkn
   const analysis=(payload.analysis??{}) as Analysis;
   const frames=(payload.frames??{}) as Record<string,Frame>;
   return <section aria-label="Evidências da decisão">
-    <h3>Por que este estado foi registrado</h3>
+    <h3>Por que este estado foi registrado</h3><p>{analysis.score?.source === "profile_score_v1" ? "Score do perfil preservado nesta captura." : "Score legado MTF: pontuação histórica preservada, anterior à fonte única do perfil."}</p>
     <p>{analysis.status} · {analysis.mode} · {analysis.operational_effect===false?'Sem execução de ordem real por este motor':'Efeito operacional não informado'}</p>
     {analysis.explanation?.map((line,index)=><p key={index}>{line}</p>)}
     {analysis.btc_context?.exempt&&<p>Veto de contexto BTC: não aplicável ao próprio BTC nesta configuração histórica. O veto de tendência do ativo é independente.</p>}

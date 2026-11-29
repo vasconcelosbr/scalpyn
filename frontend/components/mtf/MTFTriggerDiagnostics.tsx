@@ -64,7 +64,7 @@ export function MTFTriggerDiagnostics({analysis, symbol, date, pending}: {
         {waiting.length > 0 && <details className="mtf-diagnostic-group"><summary>Aguardando condições anteriores</summary>{waiting.map(renderCheck)}</details>}
         <details className="mtf-diagnostic-group"><summary>Condições atendidas e filtros desativados</summary>{complete.map(renderCheck)}</details>
         {analysis.rules_diagnostics && <details className="mtf-diagnostic-group"><summary>Condições JSON · resultados individuais</summary><p className="mtf-muted">O resultado obrigatório é o do grupo E/OU acima. Uma alternativa falsa pode ser compensada por outra verdadeira em um grupo OU.</p>{diagnostic.checks.filter(c=>c.role==='context').map(renderCheck)}</details>}
-        <details className="mtf-diagnostic-group"><summary>Componentes do score</summary><p className="mtf-muted">Estes itens somam pontos. O requisito obrigatório é atingir o score mínimo; cada item isolado não é um veto.</p>{score.map(renderCheck)}</details>
+        {score.length > 0 && <details className="mtf-diagnostic-group"><summary>Componentes do score legado</summary><p className="mtf-muted">Pontuação congelada nesta avaliação histórica.</p>{score.map(renderCheck)}</details>}
       </>}
     </div>
   </section>;

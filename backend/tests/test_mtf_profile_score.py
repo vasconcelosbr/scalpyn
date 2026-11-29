@@ -150,3 +150,21 @@ def test_legacy_extra_scoring_rules_cannot_block_or_change_canonical_score():
     assert result['score']['total'] == row['score']
     assert result['status'] == 'TRIGGERED'
     assert not any('old-data' in v for v in result['vetoes'])
+
+@pytest.mark.asyncio
+async def test_profile_score_validates_after_read_not_at_request_start(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.services import mtf_profile_score as module
+    from app.services.config_service import config_service
+    row, kw = source()
+    # Decision completed during market fetching, after request start.
+    started = NOW - timedelta(seconds=30)
+    clock = SimpleNamespace(now=lambda tz: NOW)
+    monkeypatch.setattr(module, 'datetime', clock)
+    monkeypatch.setattr(config_service, 'get_config', AsyncMock(return_value=kw['score_config']))
+    db = SimpleNamespace(execute=AsyncMock(side_effect=[
+        SimpleNamespace(mappings=lambda: SimpleNamespace(first=lambda: row)),
+        SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [kw['watchlist']]))]))
+    result = await module.load_profile_score(db, user_id='owner', symbol='BTC_USDT',
+        profile=kw['profile'], cfg=kw['cfg'], now=started.timestamp())
+    assert result['available'] and result['total'] == row['score']

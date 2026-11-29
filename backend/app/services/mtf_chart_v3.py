@@ -233,6 +233,7 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watch
     from .mtf_profile_score import load_profile_score
     profile_score = await load_profile_score(db, user_id=uid, symbol=symbol, profile=profile,
                                              cfg=cfg, now=now, watchlist_id=watchlist_id)
+    now = time.time()  # A scan may finish while market context is being fetched.
     analysis = evaluate(
         symbol, frames, cfg, cutoff, spread, btc, rule_series=series, flow=flow, profile_score=profile_score
     )

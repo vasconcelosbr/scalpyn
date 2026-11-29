@@ -47,6 +47,6 @@ export function MTFTriggerReadiness({ analysis, preview, current, timezone = 'UT
     {!analysis.rules_diagnostics && <div className="mtf-readiness-group"><h4>Padrões de gatilho · basta um</h4><p>Cada alternativa exige suas condições em conjunto. Não é necessário completar todos os padrões.</p>{diagnostic.patterns.map(pattern => <div key={pattern.pattern}><h4>{patternLabels[pattern.pattern] ?? pattern.pattern} · {pattern.state === 'PASS' ? 'Atendido' : 'Pendente'}</h4>{pattern.conditions.filter(row => !['PASS','DISABLED'].includes(row.state)).map(row => <Condition key={row.id} row={row}/>)}</div>)}</div>}
     {waiting.length > 0 && <details><summary>Verificações após a etapa anterior · {waiting.length}</summary>{waiting.map(row => <Condition key={row.id} row={row}/>)}</details>}
     <details><summary>Condições atendidas e filtros desativados</summary>{gates.filter(row => ['PASS','DISABLED'].includes(row.state)).map(row => <Condition key={row.id} row={row}/>)}</details>
-    <details><summary>Pontuação · contribuições ao score</summary><p>Estes itens somam pontos; não são exigências individuais. O score mínimo aparece entre as condições obrigatórias.</p>{diagnostic.checks.filter(row => row.role === 'score').map(row => <Condition key={row.id} row={row}/>)}</details>
+    {diagnostic.checks.some(row => row.role === 'score') && <details><summary>Pontuação histórica · contribuições ao score legado</summary>{diagnostic.checks.filter(row => row.role === 'score').map(row => <Condition key={row.id} row={row}/>)}</details>}
   </section>;
 }
