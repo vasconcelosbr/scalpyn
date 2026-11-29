@@ -35,6 +35,9 @@ def bars(tf, direction="RANGE", count=80):
 
 @pytest.fixture
 def chart_setup(monkeypatch):
+    monkeypatch.setattr('app.services.mtf_profile_score.load_profile_score', AsyncMock(return_value={
+        'source':'profile_score_v1','total':62,'components':{},'available':True,'gate_passed':True,
+        'evaluated_at':iso(NOW),'valid_until':iso(NOW+300)}))
     profile = SimpleNamespace(id=uuid4(), config={})
     indicators = {"atr":{"enabled":True,"period":14}}
     monkeypatch.setattr(chart, "profile_context", AsyncMock(return_value=(profile,indicators,{},{"atr"},[])))
@@ -62,8 +65,8 @@ async def test_real_chart_freezes_both_states_and_legacy_decision_parity(chart_s
     assert context["frames"]["4h"]["trend"]=="DOWN"
     assert context["frames"]["1h"]["trend"]=="RANGE"
     selected=context["frames"][cfg.btc_trend_timeframe]["trend"]
-    legacy=evaluate("ALT_USDT",data["frames"],cfg,NOW,.01,"DOWN")
-    expected=evaluate("ALT_USDT",data["frames"],cfg,NOW,.01,selected)
+    legacy=evaluate("ALT_USDT",data["frames"],cfg,NOW,.01,"DOWN",profile_score=a['score'])
+    expected=evaluate("ALT_USDT",data["frames"],cfg,NOW,.01,selected,profile_score=a['score'])
     for key in ("score","vetoes","status","plan"):
         assert a[key]==expected[key]
         if tf in (None,"4h"):

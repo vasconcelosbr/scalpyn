@@ -115,6 +115,8 @@ async def test_old_observation_without_ema_passes_l3_validation_and_projection(m
     cfg,data = sample('ARMED')
     # Same legacy payload, no new display metadata or EMA series required.
     row['analysis'].update(data['analysis'])
+    # Score lineage is required independently of optional EMA display metadata.
+    row['analysis']['score'] = deepcopy(item['profile_score'])
     row['analysis'].update(config_hash=l3_armed_observation.canonical_hash(kwargs['cfg'].engine_dump()),
         profile_hash=kwargs['profile_hashes'][item['profile_id']],indicator_identity=kwargs['indicator_identity'],
         candle_close_at_utc=kwargs['now'].isoformat())
@@ -150,11 +152,13 @@ async def test_capture_persists_structural_ema_for_profile_without_ema(monkeypat
                    if 'INSERT INTO mtf_history_observations' in str(call.args[0]))
     assert payload['analysis']==before
     assert {p['timeframe'] for p in payload['indicators'] if p['name']=='ema50'}==set(cfg.active_timeframes())
-    assert history.chart.chart_data.await_args.kwargs=={'include_display':False}
+    assert history.chart.chart_data.await_args.kwargs=={'include_display':False,'watchlist_id':'l3-consolidated'}
 
 
 @pytest.mark.asyncio
 async def test_real_chart_observer_frames_use_market_closed_flag(monkeypatch):
+    from app.services.mtf_profile_score import unavailable
+    monkeypatch.setattr('app.services.mtf_profile_score.load_profile_score', AsyncMock(return_value=unavailable('pending')))
     from app.services import mtf_chart_service as chart, mtf_pump_flow
     from app.services.market_data_service import market_data_service
     cfg = MTFChartConfig.model_validate(experimental_preset())

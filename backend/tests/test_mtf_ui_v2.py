@@ -63,8 +63,8 @@ async def test_display_warmup_covers_visible_series_without_changing_engine(monk
     from app.services.market_data_service import market_data_service
     monkeypatch.setattr(market_data_service,'fetch_orderbook_metrics',AsyncMock(return_value={'spread_pct':.01,'market_data_source':'gate.io'}))
     frames={tf:prepare_frame(cs[-50:],tf,now,indicators,set(indicators),cfg,30) for tf,cs in candles.items()}
-    expected=evaluate('BTC_USDT',frames,cfg,now,.01,trend(frames['4h']['pivots']))
     result=await service.chart_data(object(),'user','BTC_USDT',None,cfg)
+    expected=evaluate('BTC_USDT',frames,cfg,now,.01,trend(frames['4h']['pivots']),profile_score=result['analysis']['score'])
     from app.services.mtf_trigger_diagnostics import finalize_diagnostics
     # The service supplies provenance and BTC evidence before finalizing diagnostics.
     # Keep the entire diagnostic comparison, including this additive metadata.
