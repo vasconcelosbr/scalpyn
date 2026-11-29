@@ -7,6 +7,15 @@
   },
   "required_features": [
     {
+      "id": "mtf-mixed-structure-presentation",
+      "description": "Display RANGE with latest HH and LL as mixed structure with timeframe and pivot explanation, without changing strategy state.",
+      "files": [
+        {"path":"frontend/lib/mtfStructure.ts","contains_all":["structurePresentation", "Estrutura mista", "trend==='RANGE'&&high==='HH'&&low==='LL'"]},
+        {"path":"frontend/components/mtf/MTFStructurePanel.tsx","contains_all":["display.explanation", "display.label"]},
+        {"path":"frontend/lib/mtfStructure.test.ts","contains_all":["mixed structure explains latest HH and LL", "expired context cannot introduce mixed evidence"]}
+      ]
+    },
+    {
       "id": "mtf-history-owner-retention",
       "description": "Opt-in owner-scoped retention deletes expired history and dependent outcomes in bounded atomic batches; recent evidence remains immutable.",
       "files": [
