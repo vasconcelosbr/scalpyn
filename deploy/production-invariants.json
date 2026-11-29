@@ -7,6 +7,15 @@
   },
   "required_features": [
     {
+      "id": "mtf-history-owner-retention",
+      "description": "Opt-in owner-scoped retention deletes expired history and dependent outcomes in bounded atomic batches; recent evidence remains immutable.",
+      "files": [
+        {"path":"backend/app/services/mtf_history_retention.py","contains_all":["MTF_HISTORY_RETENTION", "FOR UPDATE SKIP LOCKED", "retention_enabled", "app.mtf_retention_user"]},
+        {"path":"backend/app/tasks/mtf_history.py","contains_all":["await scheduled_retention()"]},
+        {"path":"backend/tests/test_mtf_history_retention.py","contains_all":["test_retention_age_boundary_batch_scope_and_disable", "test_retention_trigger_blocks_rewrites_and_unscoped_deletion"]}
+      ]
+    },
+    {
       "id": "mtf-arming-roadmap",
       "description": "Per-asset arming references use frozen confirmed pivots and canonical groups, suppress stale contexts and preserve strategy status.",
       "files": [

@@ -24,9 +24,11 @@ export default function ObservationHistory(){
   const [refresh,setRefresh]=useState(0);
   const [zone,setZone]=useState('America/Sao_Paulo');
   const [boot,setBoot]=useState<{watchlists:{id:string;name:string}[];profiles:{id:string;name:string}[]}|null>(null);
-  const [settings,setSettings]=useState<{enabled:boolean;horizons_minutes:number[]}|null>(null);
+  const [settings,setSettings]=useState<{enabled:boolean;horizons_minutes:number[];retention_enabled:boolean;retention_days:number}|null>(null);
   const [horizons,setHorizons]=useState('');
   const [enabled,setEnabled]=useState(true);
+  const [retentionEnabled,setRetentionEnabled]=useState(false);
+  const [retentionDays,setRetentionDays]=useState(7);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [loading,setLoading]=useState(false);
@@ -44,7 +46,7 @@ export default function ObservationHistory(){
     const controller=new AbortController();
     Promise.all([apiFetch<NonNullable<typeof boot>>('/mtf/bootstrap',{signal:controller.signal}),
       apiFetch<NonNullable<typeof settings>>('/mtf/observations/settings',{signal:controller.signal})])
-      .then(([b,s])=>{setBoot(b);setSettings(s);setEnabled(s.enabled);setHorizons(s.horizons_minutes.join(', '));})
+      .then(([b,s])=>{setBoot(b);setSettings(s);setEnabled(s.enabled);setRetentionEnabled(s.retention_enabled ?? false);setRetentionDays(s.retention_days ?? 7);setHorizons(s.horizons_minutes.join(', '));})
       .catch(e=>{if(!controller.signal.aborted)setError(e.message);});
     return()=>controller.abort();
   },[]);
@@ -90,7 +92,7 @@ export default function ObservationHistory(){
   }
   async function saveSettings(){
     setError('');setNotice('');
-    try{const value=await apiFetch<NonNullable<typeof settings>>('/mtf/observations/settings',{method:'PUT',body:JSON.stringify({enabled,horizons_minutes:horizons.split(',').map(v=>Number(v.trim()))})});setSettings(value);setNotice('Configuração analítica salva. Regras do perfil preservadas.');}
+    try{const value=await apiFetch<NonNullable<typeof settings>>('/mtf/observations/settings',{method:'PUT',body:JSON.stringify({enabled,retention_enabled:retentionEnabled,retention_days:retentionDays,horizons_minutes:horizons.split(',').map(v=>Number(v.trim()))})});setSettings(value);setNotice('Configuração analítica salva. Regras do perfil preservadas.');}
     catch(e){setError((e as Error).message);}
   }
 
@@ -118,6 +120,6 @@ export default function ObservationHistory(){
     {loading?<p role="status">Carregando observações…</p>:null}
     {cursor?<button disabled={loading} onClick={()=>setPage(cursor)}>Carregar anteriores</button>:null}
     {selected?<section className="history-detail" ref={detailPanel} tabIndex={-1}><button onClick={()=>setSelected(null)}>Fechar detalhes</button>{detail?<><h2>{detail.symbol} · {date(detail.observed_at)}</h2><MTFDecisionEvidence payload={detail.payload} replay={detail.decision_replay}/><h3>Indicadores capturados</h3><div className="history-table"><table><thead><tr><th>Indicador</th><th>Timeframe</th><th>Valor</th><th>Horário de origem</th><th>Produtor / uso</th><th>Qualidade</th></tr></thead><tbody>{detail.payload.indicators.map((i,index)=><tr key={`${i.producer}-${i.name}-${i.timeframe}-${index}`}><td>{i.name}</td><td>{i.timeframe}</td><td>{typeof i.value==='object'?<details><summary>Ver valores</summary><pre>{JSON.stringify(i.value,null,2)}</pre></details>:display(i.value)}</td><td>{i.source_at?date(i.source_at):'Não disponível'}</td><td>{i.producer} · {i.role==='context_only'?'Contexto':i.role==='structural_display_only'?'Visualização estrutural':'Disponível à avaliação'}</td><td>{i.quality}</td></tr>)}</tbody></table></div><h3>Acompanhamento posterior</h3><p>Retornos relativos ao preço capturado ou, se indisponível, ao fechamento identificado no resultado. Sem custos ou execução. Lacunas permanecem incompletas.</p>{detail.outcomes.map(r=><details key={r.horizon_minutes}><summary>{r.horizon_minutes} min · {states[r.status]??r.status} · alvo {date(r.due_at)}</summary><pre>{JSON.stringify(r.payload,null,2)}</pre></details>)}<details><summary>Próxima mudança de estado observada</summary><pre>{JSON.stringify(detail.next_status_change,null,2)}</pre></details><details><summary>Captura completa e proveniência</summary><pre>{JSON.stringify(detail.payload,null,2)}</pre></details></>:<p>Carregando captura…</p>}</section>:null}
-    <details className="history-settings"><summary>Configuração da coleta e dos horizontes</summary><p>Configuração exclusiva da análise. Não modifica o Edit Profile nem habilita ordens.</p><label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Captura habilitada nas watchlists monitoradas</label><label>Horizontes em minutos, separados por vírgula<input value={horizons} onChange={e=>setHorizons(e.target.value)}/></label><button disabled={!settings} onClick={saveSettings}>Salvar configuração analítica</button></details>
+    <details className="history-settings"><summary>Configuração da coleta e dos horizontes</summary><p>Configuração exclusiva da análise. Não modifica o Edit Profile nem habilita ordens.</p><label><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> Captura habilitada nas watchlists monitoradas</label><label>Horizontes em minutos, separados por vírgula<input value={horizons} onChange={e=>setHorizons(e.target.value)}/></label><label><input type="checkbox" checked={retentionEnabled} onChange={e=>setRetentionEnabled(e.target.checked)}/> Excluir automaticamente observações antigas e seus resultados futuros</label><label>Dias de histórico a preservar<input type="number" min={1} value={retentionDays} onChange={e=>setRetentionDays(Number(e.target.value))}/></label><p>A exclusão é permanente. Os registros dentro do prazo e os dados de negociação são preservados.</p><button disabled={!settings || !Number.isInteger(retentionDays) || retentionDays < 1} onClick={saveSettings}>Salvar configuração analítica</button></details>
   </main>;
 }
