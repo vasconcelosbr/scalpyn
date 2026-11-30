@@ -1699,6 +1699,15 @@ def _decision_metrics(asset: dict, processed: dict) -> dict:
                     "ts": _jsonable(asset.get("_score_source_at")),
                 }
 
+    if asset.get('_entry_exhaustion'):
+        contract = asset['_entry_exhaustion']
+        metrics['entry_exhaustion'] = _jsonable(contract)
+        metrics.setdefault('indicators_snapshot', {})['entry_exhaustion_score'] = {
+            'value': contract['score'], 'source_group': 'configured_exhaustion',
+            'ts': (asset.get('_configured_exhaustion_candidate') or {}).get('source_timestamp'),
+            'config_hash': contract['config_hash'], 'stale': contract['status'] != 'VALID',
+            'timeframe': contract['config_snapshot']['timeframe'],
+        }
     return _jsonable(metrics)
 
 
@@ -4157,11 +4166,11 @@ async def _run_pipeline_scan():
                     if not score_config:
                         score_config = DEFAULT_SCORE
                 except Exception as _sc_exc:
-                    logger.warning(
-                        "[PipelineScan] %s: score config read failed (%s) — falling back to DEFAULT_SCORE",
+                    logger.error(
+                        "[PipelineScan] %s: score config read failed (%s) — aborting evaluation; tenant configuration cannot be replaced",
                         wl.name, _sc_exc,
                     )
-                    score_config = DEFAULT_SCORE
+                    raise
 
                 # Load block_config (block_rules, entry_triggers) from config_profiles.
                 # Connects Autopilot Caminho B write path to the pipeline read path (L-02, L-03 fix).
@@ -4225,6 +4234,10 @@ async def _run_pipeline_scan():
 
                 from ..services.block_condition_timeframe import prepare_block_candle_inputs
                 assets = await prepare_block_candle_inputs(db, assets, profile_config or {}, user_id=wl.user_id)
+
+                if (score_config or {}).get('entry_exhaustion') and wl.level != 'POOL':
+                    from ..services.exhaustion_runtime import prepare_user_exhaustion
+                    assets = await prepare_user_exhaustion(db, [{**a,'is_futures':is_futures} for a in assets], score_config['entry_exhaustion'], wl.user_id)
 
                 # ── Robust authoritative scoring ─────────────────────
                 # POOL-level watchlists have no score config in their

@@ -441,6 +441,8 @@ if _os.environ.get("RECOVERY_BLOCK_APP_EDITS") == "1":
 # Auth & Config
 app.include_router(auth.router)
 app.include_router(profile_bayesian_api.router)
+from .api import score_capabilities
+app.include_router(score_capabilities.router)
 app.include_router(config_api.router)
 from .api import storage_retention as storage_retention_api
 app.include_router(storage_retention_api.router)

@@ -983,6 +983,7 @@ def _normalize_decision_snapshot(
 
     return {
         "symbol": symbol,
+        "entry_exhaustion": raw_snapshot.get("entry_exhaustion"),
         "status": raw_snapshot.get("status") or status,
         "stage": raw_snapshot.get("stage") or stage,
         "profile_id": raw_snapshot.get("profile_id") or profile_id,
@@ -3264,7 +3265,11 @@ async def get_watchlist_assets(
         normalized["details"]["current_values"] = dict(normalized["current_values"])
         # Inject observational Shadow Mode indicators (not profile-gated — always included).
         _obs = ind_map.get(asset.symbol) or {}
-        _exh = _obs.get("entry_exhaustion_score")
+        _contract = normalized.get('entry_exhaustion')
+        _exh = _contract['score'] if _contract else _obs.get("entry_exhaustion_score")
+        if _contract:
+            normalized['current_values']['entry_exhaustion_score'] = _exh
+            normalized['details']['current_values']['entry_exhaustion_score'] = _exh
         if _exh is not None:
             normalized["current_values"]["entry_exhaustion_score"] = float(_exh)
             normalized["details"]["current_values"]["entry_exhaustion_score"] = float(_exh)
@@ -3310,6 +3315,9 @@ async def _profile_display_payload(wl, user_id, db, profile_config):
             snapshot=snapshot, alpha_score=row['alpha_score']),
             'data_reasons': row['data_reasons'], 'decision_id': row['decision_id'],
             'executable': False, 'execution_authority': False}
+        if row.get('entry_exhaustion'):
+            item['entry_exhaustion'] = row['entry_exhaustion']
+            item['current_values']['entry_exhaustion_score'] = row['entry_exhaustion']['score']
         item['current_values']['_meta:price'] = row['current_price']
         item['details']['current_values'] = dict(item['current_values'])
         groups[row['status']].append(item)
@@ -3620,6 +3628,10 @@ async def _get_watchlist_rejections_payload(
             "evaluation_trace": recomputed_trace,
             "current_values": dict(normalized["current_values"]),
         }
+        if normalized.get('entry_exhaustion'):
+            value = normalized['entry_exhaustion']['score']
+            normalized['current_values']['entry_exhaustion_score'] = value
+            normalized['details']['current_values']['entry_exhaustion_score'] = value
         items.append({
             **normalized,
             "flow_check": flow_checks.get(row.symbol),

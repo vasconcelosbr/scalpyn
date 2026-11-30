@@ -3497,6 +3497,52 @@
           ]
         }
       ]
+    },
+    {
+      "id": "score-capabilities-configurable-exhaustion",
+      "description": "Score Engine owns the scoring catalogue and independently configured per-user exhaustion, preserving legacy formula and frozen decisions.",
+      "files": [
+        {
+          "path": "backend/app/services/score_catalog.py",
+          "contains_all": [
+            "SCORE_CAPABILITY_CATALOG",
+            "def validate_rules"
+          ]
+        },
+        {
+          "path": "backend/app/services/configurable_exhaustion.py",
+          "contains_all": [
+            "CONFIGURABLE_ENTRY_EXHAUSTION",
+            "config_snapshot"
+          ]
+        },
+        {
+          "path": "backend/app/tasks/pipeline_scan.py",
+          "contains_all": [
+            "prepare_user_exhaustion"
+          ]
+        },
+        {
+          "path": "backend/tests/test_configurable_exhaustion.py",
+          "contains_all": [
+            "test_migrated_formula_exact_legacy_parity",
+            "test_user_isolation_and_authoritative_candidate"
+          ]
+        },
+        {
+          "path": "backend/tests/test_exhaustion_runtime.py",
+          "contains_all": [
+            "test_configured_index_reaches_existing_block_and_frozen_watchlist_snapshot"
+          ]
+        },
+        {
+          "path": "frontend/app/settings/score/page.tsx",
+          "contains_all": [
+            "Export Scoring",
+            "ExhaustionEditor"
+          ]
+        }
+      ]
     }
   ]
 }

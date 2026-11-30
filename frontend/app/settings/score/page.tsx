@@ -2,31 +2,17 @@
 
 import { useState, useEffect, useRef } from "react";
 import { AlertCircle, Download, FileJson, Save, RefreshCw, Plus, Trash2, Upload, X } from "lucide-react";
+import useSWR from "swr";
+import { apiGet } from "@/lib/api";
+import { type ScoreCapabilities, assertScoreRule, downloadScoreJson } from "@/lib/scoreCapabilities";
+import { ExhaustionEditor } from "@/components/settings/ExhaustionEditor";
 import { useConfig } from "@/hooks/useConfig";
 import { ModuleAIAnalysisAction } from "@/components/ai/ModuleAIAnalysisAction";
 import {
   BREAKOUT_REFERENCE_WINDOWS,
-  PRICE_POSITION_INDICATORS,
-  PRICE_POSITION_INDICATOR_VALUES,
 } from "@/lib/indicatorCatalog";
 import { buildScoreConfigExport, scoreConfigExportFilename } from "@/lib/scoreConfigExport";
 
-const CORE_INDICATORS = [
-  "price", "market_cap", "change_24h", "volume_24h",
-  "ema5", "ema9", "ema21", "ema50", "ema200",
-  "alpha_score", "score", "liquidity_score", "momentum_score",
-  "rsi", "adx", "macd", "macd_signal", "macd_histogram",
-  "ema_trend", "adx_acceleration", "taker_ratio", "buy_pressure",
-  "taker_buy_volume", "taker_sell_volume", "volume_spike", "volume_delta",
-  "di_plus", "di_minus", "di_trend", "spread_pct", "orderbook_depth_usdt",
-  "orderbook_pressure", "bid_ask_imbalance", "bb_width", "stoch_k", "stoch_d",
-  "obv", "atr", "atr_pct", "atr_percent", "psar_trend",
-  "zscore", "funding_rate", "ema9_gt_ema21",
-  "ema9_gt_ema50", "ema50_gt_ema200", "ema_full_alignment",
-];
-const INDICATORS = [...CORE_INDICATORS, ...PRICE_POSITION_INDICATORS.map((indicator) => indicator.value)];
-
-const OPERATORS = ["<=", ">=", "<", ">", "=", "==", "!=", "between", "is_true", "is_false", "ema9>ema50>ema200", "ema9>ema50", "ema50>ema200", "di+>di-", "di->di+", ">prev+", ">prev"];
 type CategoryKey = "liquidity" | "market_structure" | "momentum" | "signal";
 
 const CATEGORY_OPTIONS = [
@@ -37,79 +23,6 @@ const CATEGORY_OPTIONS = [
 ];
 const DEFAULT_WEIGHTS: Record<CategoryKey, number> = { liquidity: 35, market_structure: 25, momentum: 25, signal: 15 };
 const DEFAULT_THRESHOLDS = { strong_buy: 80, buy: 65, neutral: 40 };
-const DEFAULT_RULE_CATEGORIES: Record<string, string> = {
-  price: "market_structure",
-  market_cap: "liquidity",
-  change_24h: "momentum",
-  volume_spike: "liquidity",
-  volume_24h: "liquidity",
-  spread_pct: "liquidity",
-  orderbook_depth_usdt: "liquidity",
-  orderbook_pressure: "liquidity",
-  bid_ask_imbalance: "liquidity",
-  obv: "liquidity",
-  buy_pressure: "liquidity",        // buy/(buy+sell), [0, 1]
-  taker_buy_volume: "liquidity",
-  taker_sell_volume: "liquidity",
-  taker_ratio: "liquidity",         // buy/(buy+sell), [0, 1] — threshold around 0.5 (#82)
-  adx: "market_structure",
-  ema_trend: "market_structure",
-  ema5: "market_structure",
-  ema9: "market_structure",
-  ema21: "market_structure",
-  ema50: "market_structure",
-  ema200: "market_structure",
-  atr: "market_structure",
-  atr_pct: "market_structure",
-  atr_percent: "market_structure",
-  psar_trend: "market_structure",
-  bb_width: "market_structure",
-  di_plus: "market_structure",
-  di_minus: "market_structure",
-  di_trend: "market_structure",
-  alpha_score: "signal",
-  score: "signal",
-  liquidity_score: "liquidity",
-  momentum_score: "momentum",
-  rsi: "momentum",
-  macd: "momentum",
-  macd_signal: "momentum",
-  macd_histogram: "momentum",
-  stoch_k: "momentum",
-  stoch_d: "momentum",
-  zscore: "momentum",
-  vwap_distance_pct: "momentum",
-  ema9_distance_pct: "momentum",
-  ema5_distance_pct: "market_structure",
-  ema21_distance_pct: "market_structure",
-  ema50_distance_pct: "market_structure",
-  ema200_distance_pct: "market_structure",
-  bb_upper_distance_pct: "market_structure",
-  bb_middle_distance_pct: "market_structure",
-  bb_lower_distance_pct: "market_structure",
-  recent_high_5m_distance_pct: "market_structure",
-  recent_high_15m_distance_pct: "market_structure",
-  recent_high_30m_distance_pct: "market_structure",
-  recent_high_1h_distance_pct: "market_structure",
-  recent_low_15m_distance_pct: "market_structure",
-  breakout_distance_pct: "signal",
-  price_change_1m_pct: "momentum",
-  price_change_5m_pct: "momentum",
-  price_change_15m_pct: "momentum",
-  adx_acceleration: "signal",
-  volume_delta: "signal",
-  funding_rate: "signal",
-  ema9_gt_ema21: "signal",
-  ema9_gt_ema50: "signal",
-  ema50_gt_ema200: "signal",
-  ema_full_alignment: "signal",
-};
-
-// Indicators where "between" range is the most common use-case
-const RANGE_INDICATORS = new Set(["rsi", "stoch_k", "stoch_d", "adx", "bb_width", "atr_pct", "atr_percent", "zscore", "funding_rate", ...PRICE_POSITION_INDICATOR_VALUES]);
-const BOOLEAN_INDICATORS = new Set(["ema_full_alignment", "ema9_gt_ema21", "ema9_gt_ema50", "ema50_gt_ema200", "di_trend"]);
-const VALUELESS_OPERATORS = new Set(["is_true", "is_false", "ema9>ema50>ema200", "ema9>ema50", "ema50>ema200", "di+>di-", "di->di+", ">prev"]);
-
 interface ScoreRule {
   id: string;
   indicator: string;
@@ -123,6 +36,7 @@ interface ScoreRule {
 }
 
 interface ScoreImportResult {
+  entryExhaustion?: Record<string, any>;
   rules: ScoreRule[];
   weights?: Record<CategoryKey, number>;
   thresholds?: { strong_buy: number; buy: number; neutral: number };
@@ -199,7 +113,12 @@ function makeRuleId(indicator: string, operator: string, index: number): string 
   return `rule_${slug}`;
 }
 
-function normalizeImportedRule(raw: unknown, index: number): ScoreRule {
+function normalizeImportedRule(raw: unknown, index: number, catalog: ScoreCapabilities): ScoreRule {
+  const INDICATORS=catalog.indicators.map(i=>i.id);
+  const BOOLEAN_INDICATORS=new Set(catalog.indicators.filter(i=>i.kind==='boolean').map(i=>i.id));
+  const RANGE_INDICATORS=new Set(catalog.indicators.filter(i=>i.operators.includes('between')).map(i=>i.id));
+  const DEFAULT_RULE_CATEGORIES=Object.fromEntries(catalog.indicators.map(i=>[i.id,i.category]));
+  const VALUELESS_OPERATORS=new Set(Object.entries(catalog.operators).filter(([,v])=>v.value_mode==='none').map(([k])=>k));
   if (!isRecord(raw)) {
     throw new Error(`scoring_rules[${index}] deve ser um objeto`);
   }
@@ -213,7 +132,7 @@ function normalizeImportedRule(raw: unknown, index: number): ScoreRule {
   }
 
   const operator = String(raw.operator || (BOOLEAN_INDICATORS.has(indicator) ? "is_true" : RANGE_INDICATORS.has(indicator) ? "between" : ">=")).trim();
-  if (!OPERATORS.includes(operator)) {
+  if (!catalog.indicators.find(i=>i.id===indicator)?.operators.includes(operator)) {
     throw new Error(`scoring_rules[${index}].operator inválido: ${operator}`);
   }
 
@@ -222,7 +141,7 @@ function normalizeImportedRule(raw: unknown, index: number): ScoreRule {
     id: String(raw.id || makeRuleId(indicator, operator, index)),
     indicator,
     operator,
-    points: toNumber(raw.points, 0),
+    points: toNumber(raw.points, NaN),
     category,
     reference_window: indicator === "breakout_distance_pct"
       ? String(raw.reference_window || "")
@@ -233,8 +152,8 @@ function normalizeImportedRule(raw: unknown, index: number): ScoreRule {
   }
 
   if (operator === "between") {
-    rule.min = toNumber(raw.min, 0);
-    rule.max = toNumber(raw.max, 100);
+    rule.min = raw.min == null ? null : toNumber(raw.min, NaN);
+    rule.max = raw.max == null ? null : toNumber(raw.max, NaN);
     rule.value = null;
   } else if (operator === "is_true") {
     rule.value = true;
@@ -246,6 +165,7 @@ function normalizeImportedRule(raw: unknown, index: number): ScoreRule {
     rule.value = toNullableValue(raw.value);
   }
 
+  assertScoreRule(rule,catalog);
   return rule;
 }
 
@@ -268,23 +188,25 @@ function normalizeThresholds(raw: unknown): ScoreImportResult["thresholds"] | un
   };
 }
 
-function parseScoreImport(text: string): ScoreImportResult {
+function parseScoreImport(text: string, catalog: ScoreCapabilities): ScoreImportResult {
   const parsed: unknown = JSON.parse(text);
   const payload = Array.isArray(parsed) ? { scoring_rules: parsed } : parsed;
   if (!isRecord(payload)) {
     throw new Error('JSON deve ser um objeto com "scoring_rules" ou um array de regras');
   }
 
+  if (payload.kind==='scoring_catalog') throw new Error('Este arquivo é um catálogo. Edite e importe somente o objeto import_template; os exemplos não serão aplicados.');
   const rawRules = payload.scoring_rules || payload.rules || payload.score_rules;
-  if (!Array.isArray(rawRules) || rawRules.length === 0) {
-    throw new Error('Informe "scoring_rules": [...] com ao menos uma regra');
+  if (!Array.isArray(rawRules)) {
+    throw new Error('Informe "scoring_rules": [...]');
   }
   if (rawRules.length > 300) {
     throw new Error(`Máximo 300 scoring_rules por importação. JSON tem ${rawRules.length}.`);
   }
 
   return {
-    rules: rawRules.map(normalizeImportedRule),
+    rules: rawRules.map((r,i)=>normalizeImportedRule(r,i,catalog)),
+    entryExhaustion: isRecord(payload.entry_exhaustion) ? payload.entry_exhaustion : undefined,
     weights: normalizeWeights(payload.weights),
     thresholds: normalizeThresholds(payload.thresholds),
     topN: payload.auto_select_top_n == null ? undefined : toNumber(payload.auto_select_top_n, 5),
@@ -292,23 +214,19 @@ function parseScoreImport(text: string): ScoreImportResult {
   };
 }
 
-function getOperatorHint(indicator: string): string {
-  if (indicator === "ema_trend") return "ema9>ema50 | ema50>ema200 | ema9>ema50>ema200";
-  if (indicator === "di_trend") return "di+>di- | di->di+";
-  if (BOOLEAN_INDICATORS.has(indicator)) return "is_true | is_false | == | !=";
-  if (indicator === "adx_acceleration") return ">prev+ | >prev";
-  if (RANGE_INDICATORS.has(indicator)) return "between | <= | >= | < | > | == | !=";
-  return "<= | >= | < | > | == | !=";
-}
-
-const SCORE_INDICATOR_REFERENCE = INDICATORS.map((indicator) => ({
-  indicator,
-  category: DEFAULT_RULE_CATEGORIES[indicator] || "momentum",
-  operators: getOperatorHint(indicator),
-}));
-
 export default function ScoreEngineSettings() {
   const { config, updateConfig, isLoading } = useConfig("score");
+  const {data: catalog, error: catalogError}=useSWR<ScoreCapabilities>('/config/score/catalog',apiGet);
+  const [exhaustion,setExhaustion]=useState<Record<string,any>|null>(null);
+  const [saveError,setSaveError]=useState<string|null>(null);
+  const specs=catalog?.indicators||[];
+  const DEFAULT_RULE_CATEGORIES=Object.fromEntries(specs.map(i=>[i.id,i.category]));
+  const BOOLEAN_INDICATORS=new Set(specs.filter(i=>i.kind==='boolean').map(i=>i.id));
+  const RANGE_INDICATORS=new Set(specs.filter(i=>i.operators.includes('between')).map(i=>i.id));
+  const VALUELESS_OPERATORS=new Set(Object.entries(catalog?.operators||{}).filter(([,v])=>v.value_mode==='none').map(([k])=>k));
+  const SCORE_INDICATOR_REFERENCE=specs.map(i=>({indicator:i.id,category:i.category,operators:i.operators.join(' | ')}));
+  useEffect(()=>{if(catalog) setExhaustion(config.entry_exhaustion||structuredClone(catalog.entry_exhaustion_default));},[catalog,config]);
+
   const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
   const [rules, setRules] = useState<ScoreRule[]>([]);
   const [thresholds, setThresholds] = useState(DEFAULT_THRESHOLDS);
@@ -331,13 +249,16 @@ export default function ScoreEngineSettings() {
         category: rule.category || DEFAULT_RULE_CATEGORIES[rule.indicator] || "momentum",
       })));
       setThresholds(config.thresholds || DEFAULT_THRESHOLDS);
-      setTopN(config.auto_select_top_n || 5);
-      setMinScore(config.auto_select_min_score || 80);
+      setTopN(config.auto_select_top_n ?? 5);
+      setMinScore(config.auto_select_min_score ?? 80);
       /* eslint-enable react-hooks/set-state-in-effect */
     }
   }, [config]);
 
   const handleSave = async () => {
+    if(!catalog || !exhaustion)return;
+    setSaveError(null);
+    try {rules.forEach(rule=>assertScoreRule(rule,catalog));} catch(e:any){setSaveError(e.message);return;}
     if (rules.some((rule) => rule.indicator === "breakout_distance_pct" && !BREAKOUT_REFERENCE_WINDOWS.includes(rule.reference_window as any))) {
       alert("Breakout Distance % exige uma janela de referência (5m, 15m, 30m ou 1h).");
       return;
@@ -345,10 +266,10 @@ export default function ScoreEngineSettings() {
     setSaving(true);
     try {
       await updateConfig({
-        weights, scoring_rules: rules, thresholds,
+        ...config, entry_exhaustion: exhaustion, weights, scoring_rules: rules, thresholds,
         auto_select_top_n: topN, auto_select_min_score: minScore,
       });
-    } catch (e) { console.error(e); }
+    } catch (e:any) { setSaveError(e.message); }
     setSaving(false);
   };
 
@@ -359,6 +280,7 @@ export default function ScoreEngineSettings() {
       autoSelectTopN: topN,
       autoSelectMinScore: minScore,
       scoringRules: rules,
+      entryExhaustion: exhaustion || undefined,
     });
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json;charset=utf-8",
@@ -410,7 +332,8 @@ export default function ScoreEngineSettings() {
   const handleImportJson = async () => {
     let imported: ScoreImportResult;
     try {
-      imported = parseScoreImport(importText);
+      if(!catalog)throw new Error("Catálogo indisponível");
+      imported = parseScoreImport(importText,catalog);
     } catch (err: unknown) {
       setImportError(err instanceof Error ? err.message : String(err));
       return;
@@ -424,6 +347,7 @@ export default function ScoreEngineSettings() {
     setImportSaving(true);
     try {
       await updateConfig({
+        ...config, entry_exhaustion: imported.entryExhaustion ?? exhaustion,
         weights: nextWeights,
         scoring_rules: imported.rules,
         thresholds: nextThresholds,
@@ -452,7 +376,8 @@ export default function ScoreEngineSettings() {
     return isNaN(n) ? null : n;
   };
 
-  if (isLoading) {
+  if (catalogError) return <div className="card p-6">Não foi possível carregar o catálogo. Recarregue a página para editar com segurança.</div>;
+  if (isLoading || !catalog || !exhaustion) {
     return <div className="p-8"><div className="skeleton h-8 w-64 mb-4" /><div className="skeleton h-96 w-full" /></div>;
   }
 
@@ -481,6 +406,9 @@ export default function ScoreEngineSettings() {
         </div>
       )}
 
+      {saveError && <p role="alert" className="text-red-400">{saveError}</p>}
+      {!!catalog.legacy_rules?.length && <div role="status" className="card p-4 text-sm text-amber-300">Regras legadas preservadas: {catalog.legacy_rules.map((item:any)=>item.rule.id).join(', ')}. Essas regras usam tipos incompatíveis com o catálogo atual. Mantê-las sem alterações preserva o comportamento existente; ao editá-las, use os tipos atuais. MACD Signal é textual; MACD Signal Line é a linha numérica.</div>}
+      <ExhaustionEditor value={exhaustion} onChange={setExhaustion} catalog={catalog}/>
       {/* Scoring Rules */}
       <div className="card">
         <div className="card-header">
@@ -489,13 +417,13 @@ export default function ScoreEngineSettings() {
             <button
               onClick={handleExportJson}
               className="btn btn-secondary text-[12px] px-3 py-1.5"
-              disabled={rules.length === 0}
-              title={rules.length === 0 ? "Adicione ao menos uma regra para exportar" : "Exportar a configuração visível em JSON"}
+              title="Exportar a configuração visível em JSON"
               data-testid="score-export-json-button"
             >
               <Download className="w-3.5 h-3.5 mr-1" />
               Export JSON
             </button>
+            <button onClick={()=>downloadScoreJson(catalog,'scoring-capabilities.json')} className="btn btn-secondary text-[12px] px-3 py-1.5" data-testid="export-scoring">Export Scoring</button>
             <button onClick={() => setImportOpen(true)} className="btn btn-secondary text-[12px] px-3 py-1.5">
               <FileJson className="w-3.5 h-3.5 mr-1" />
               Import JSON
@@ -525,26 +453,15 @@ export default function ScoreEngineSettings() {
                       value={rule.indicator}
                       onChange={(e) => {
                         const ind = e.target.value;
-                        const op = BOOLEAN_INDICATORS.has(ind) ? "is_true"
-                          : RANGE_INDICATORS.has(ind) && rule.operator === "between" ? "between"
-                          : RANGE_INDICATORS.has(ind) && !["<=",">=","<",">","=","==","!=","between"].includes(rule.operator) ? "between"
-                          : rule.operator;
+                        const supported=specs.find(i=>i.id===ind)?.operators||[];
+                        const op=supported.includes(rule.operator)?rule.operator:BOOLEAN_INDICATORS.has(ind)?'is_true':supported[0];
                         updateRule(rule.id, "indicator", ind);
                         updateRule(rule.id, "reference_window", undefined);
                         if (op !== rule.operator) updateRule(rule.id, "operator", op);
                         updateRule(rule.id, "category", DEFAULT_RULE_CATEGORIES[ind] || rule.category || "momentum");
                       }}
                     >
-                      <optgroup label="Core">
-                        {CORE_INDICATORS.map((i) => (
-                          <option key={i} value={i}>{i}</option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Price Position">
-                        {PRICE_POSITION_INDICATORS.map((indicator) => (
-                          <option key={indicator.value} value={indicator.value}>{indicator.label}</option>
-                        ))}
-                      </optgroup>
+                      {specs.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}
                     </select>
                     {rule.indicator === "breakout_distance_pct" && (
                       <select
@@ -569,7 +486,7 @@ export default function ScoreEngineSettings() {
                       value={rule.operator}
                       onChange={(e) => updateRule(rule.id, "operator", e.target.value)}
                     >
-                      {OPERATORS.map((o) => (
+                      {(specs.find(i=>i.id===rule.indicator)?.operators || []).map((o) => (
                         <option key={o} value={o}>{o}</option>
                       ))}
                     </select>
@@ -599,12 +516,16 @@ export default function ScoreEngineSettings() {
                       </div>
                     ) : VALUELESS_OPERATORS.has(rule.operator) ? (
                       <span className="text-[11px] text-[var(--text-tertiary)]">auto</span>
+                    ) : specs.find(i=>i.id===rule.indicator)?.kind==='boolean' ? (
+                      <select className="input h-8" value={String(rule.value)} onChange={e=>updateRule(rule.id,'value',e.target.value==='true')}><option>true</option><option>false</option></select>
+                    ) : !!specs.find(i=>i.id===rule.indicator)?.value_options.length ? (
+                      <select className="input h-8" value={String(rule.value??'')} onChange={e=>updateRule(rule.id,'value',e.target.value)}><option value="">Selecione</option>{specs.find(i=>i.id===rule.indicator)?.value_options.map(v=><option key={v}>{v}</option>)}</select>
                     ) : (
                       <input
-                        type={typeof rule.value === "string" && !isNumericString(rule.value) ? "text" : "number"}
+                        type="text" placeholder="Valor ou indicador"
                         className="input numeric h-8 w-20 text-[13px]"
                         value={typeof rule.value === "number" || typeof rule.value === "string" ? rule.value : ""}
-                        onChange={(e) => updateRule(rule.id, "value", e.target.type === "text" ? e.target.value : parseNum(e.target.value))}
+                        onChange={(e) => updateRule(rule.id, "value", isNumericString(e.target.value) ? Number(e.target.value) : e.target.value)}
                         data-testid={`rule-value-${rule.id}`}
                       />
                     )}

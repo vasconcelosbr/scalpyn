@@ -188,6 +188,18 @@ class ConfigService:
         result = await db.execute(query)
         profile = result.scalars().first()
 
+        if config_type == 'score':
+            from .score_catalog import validate_rules
+            from .configurable_exhaustion import validate_exhaustion
+            new_json = dict(new_json)
+            if 'entry_exhaustion' not in new_json and profile and (profile.config_json or {}).get('entry_exhaustion'):
+                new_json['entry_exhaustion'] = profile.config_json['entry_exhaustion']
+            if 'entry_exhaustion' in new_json:
+                if pool_id is not None:
+                    raise ValueError('Exhaustion configuration is global per user')
+                new_json['entry_exhaustion'] = validate_exhaustion(new_json['entry_exhaustion'])
+            if 'scoring_rules' in new_json:
+                validate_rules(new_json['scoring_rules'], existing_rules=(profile.config_json or {}).get('scoring_rules',[]) if profile else [])
         previous_json = None
 
         if profile:

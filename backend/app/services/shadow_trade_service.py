@@ -1752,6 +1752,8 @@ async def _create_from_decision(
     from .entry_risk_features import pending_entry_risk_payload
 
     _entry_risk_pending = pending_entry_risk_payload(_source_snapshot)
+    if (decision.metrics or {}).get('entry_exhaustion'):
+        _entry_risk_pending['configured_exhaustion'] = (decision.metrics or {})['entry_exhaustion']
     capture_features = _build_features_snapshot(decision)
     projection_meta = None
     if normalized_source in ("L3", SHADOW_SOURCE_L3_CONSOLIDATED):
@@ -1792,6 +1794,8 @@ async def _create_from_decision(
     # Bloco A.3: freeze the mode this Shadow was born under -- a later
     # config change never reprocesses or re-tags an already-open Shadow.
     config_snap["shadow_monitor_mode"] = shadow_monitor_mode
+    if (decision.metrics or {}).get("entry_exhaustion"):
+        config_snap["entry_exhaustion"] = deepcopy(decision.metrics["entry_exhaustion"])
     config_snap["entry_price_source_at"] = (
         entry_price_source_at.isoformat()
         if isinstance(entry_price_source_at, datetime)

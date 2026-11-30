@@ -824,6 +824,15 @@ def evaluate_rejections(
             }
         )
 
+    # Freeze the tenant-owned index independently of the principal score matrix.
+    contracts = {a['symbol']: a.get('_entry_exhaustion') for a in assets}
+    for item in [*approved, *rejected]:
+        contract = contracts.get(item['symbol'])
+        if contract:
+            snap = item['analysis_snapshot']
+            snap['entry_exhaustion'] = jsonable_value(contract)
+            snap.setdefault('current_values', {})['entry_exhaustion_score'] = contract['score']
+            snap.setdefault('details', {}).setdefault('current_values', {})['entry_exhaustion_score'] = contract['score']
     return approved, rejected
 
 

@@ -173,4 +173,7 @@ def test_frontend_uses_one_price_position_catalog_on_every_profile_surface():
         source = (frontend / relative).read_text(encoding="utf-8")
         assert "indicatorOptionsForSection" in source
     score_source = (frontend / "app/settings/score/page.tsx").read_text(encoding="utf-8")
-    assert "PRICE_POSITION_INDICATORS" in score_source
+    assert "/config/score/catalog" in score_source
+    from app.services.score_catalog import catalog as scoring_catalog
+    available = {item['id'] for item in scoring_catalog()['indicators']}
+    assert required <= available

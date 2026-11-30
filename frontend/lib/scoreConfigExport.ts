@@ -11,6 +11,7 @@ export interface ScoreConfigExportRule {
 }
 
 export interface ScoreConfigExportInput {
+  entryExhaustion?: Record<string, any>;
   weights: Record<string, number>;
   thresholds: Record<string, number>;
   autoSelectTopN: number;
@@ -19,6 +20,7 @@ export interface ScoreConfigExportInput {
 }
 
 export interface ScoreConfigExportPayload {
+  entry_exhaustion?: Record<string, any>;
   weights: Record<string, number>;
   thresholds: Record<string, number>;
   auto_select_top_n: number;
@@ -31,9 +33,10 @@ export function buildScoreConfigExport({
   thresholds,
   autoSelectTopN,
   autoSelectMinScore,
-  scoringRules,
+  scoringRules, entryExhaustion,
 }: ScoreConfigExportInput): ScoreConfigExportPayload {
   return {
+    ...(entryExhaustion ? {entry_exhaustion: entryExhaustion} : {}),
     weights,
     thresholds,
     auto_select_top_n: autoSelectTopN,

@@ -111,6 +111,7 @@ def latest_profile_decisions_statement(*, user_id, pairs, decision_ids=None):
     return select(
         DecisionLog.id, DecisionLog.symbol, DecisionLog.profile_id, DecisionLog.score,
         DecisionLog.metrics['price'].label('price'),
+        DecisionLog.metrics['entry_exhaustion'].label('entry_exhaustion'),
         DecisionLog.metrics['score_provenance'].label('score_provenance'),
         DecisionLog.metrics['score_components'].label('score_components'),
         contract['lineage'].label('lineage'),
@@ -143,6 +144,7 @@ async def load_profile_display_rows(db, *, user_id, watchlist_id, now=None):
             watchlist_id=watchlist_id, profile_id=row['profile_id'],
             profile_version=row['profile_version'], now=now)
         items.append({**dict(row), **state,
+            'entry_exhaustion': decision.get('entry_exhaustion') if decision else None,
             'decision_id': decision['id'] if decision else None,
             'evaluated_at': decision['evaluated_at'] if decision else None,
             'alpha_score': decision['score'] if decision else row['alpha_score'],
