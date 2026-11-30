@@ -2145,7 +2145,8 @@ function DetailModal({
                 <SnapshotBlock title="Config Snapshot" data={data.config_snapshot} />
                 <SnapshotBlock
                   title="Indicadores na ENTRADA"
-                  data={data.features_snapshot}
+                  data={data.entry_metrics ?? data.features_snapshot}
+                  emptyMessage="Dados de entrada não capturados."
                   filterMacro
                 />
                 <SnapshotBlock

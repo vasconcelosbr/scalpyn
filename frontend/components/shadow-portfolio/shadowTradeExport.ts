@@ -1,7 +1,7 @@
 import type { ShadowTradeChartResponse, ShadowTradeDetail } from "./types";
 
 export const SHADOW_TRADE_EXPORT_SCHEMA = "scalpyn.shadow_trade_export";
-export const SHADOW_TRADE_EXPORT_VERSION = "2.2.0";
+export const SHADOW_TRADE_EXPORT_VERSION = "2.3.0";
 
 interface ExportOptions {
   generatedAt?: string;
@@ -50,6 +50,16 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
+export function entryIndicators(detail: Pick<ShadowTradeDetail, "entry_capture" | "entry_metrics" | "features_snapshot">): Record<string, unknown> {
+  if (detail.entry_capture?.status === "CAPTURED" && detail.entry_capture.indicators) {
+    return Object.fromEntries(Object.entries(detail.entry_capture.indicators).map(([name, reading]) => {
+      const envelope = asRecord(reading);
+      return [name, Object.hasOwn(envelope, "value") ? envelope.value : reading];
+    }));
+  }
+  return detail.entry_metrics ?? detail.features_snapshot ?? {};
+}
+
 export function buildShadowTradeExport(
   detail: ShadowTradeDetail,
   chart: ShadowTradeChartResponse | null,
@@ -57,7 +67,7 @@ export function buildShadowTradeExport(
 ) {
   const generatedAt = options.generatedAt ?? new Date().toISOString();
   const sourcePath = options.sourcePath ?? `/dashboard/shadow-portfolio/${detail.id}`;
-  const entryMetrics = detail.entry_metrics ?? detail.features_snapshot ?? {};
+  const entryMetrics = entryIndicators(detail);
   const exitCaptureFailed = detail.features_snapshot_exit?.["_capture_failed"] === true;
   const exitMetrics = detail.exit_metrics ?? (exitCaptureFailed ? {} : detail.features_snapshot_exit ?? {});
   const decisionMetrics = detail.decision_metrics ?? {};
@@ -169,7 +179,9 @@ export function buildShadowTradeExport(
       profile_rules: detail.rules_snapshot,
       block_rules_audit: Object.keys(blockRulesAudit).length ? blockRulesAudit : null,
       block_rules_lineage: Object.keys(blockRulesLineage).length ? blockRulesLineage : null,
-      indicators_at_entry: detail.features_snapshot,
+      indicators_at_entry: entryMetrics,
+      entry_capture: detail.entry_capture ?? null,
+      ml_features_at_entry: detail.features_snapshot,
       indicators_at_exit: detail.features_snapshot_exit,
       entry_risk_features: detail.entry_risk_features,
     },

@@ -7,6 +7,15 @@
   },
   "required_features": [
     {
+      "id": "shadow-frozen-entry-diagnostics-ui",
+      "description": "Shadow entry panel and JSON share the complete frozen diagnostic snapshot, distinct from ML features.",
+      "files": [
+        {"path":"frontend/components/shadow-portfolio/shadowTradeExport.ts","contains_all":["export function entryIndicators", "ml_features_at_entry", "entry_capture: detail.entry_capture"]},
+        {"path":"frontend/components/shadow-portfolio/ShadowTradeDetailScreen.tsx","contains_all":["entryIndicators(data)", "evidence={data.entry_capture?.indicators}", "Dados de entrada não capturados."]},
+        {"path":"frontend/components/shadow-portfolio/shadowTradeExport.test.ts","contains_all":["exports frozen consolidated diagnostics separately from ML projection", "does not reconstruct historical consolidated entries from exit data"]}
+      ]
+    },
+    {
       "id": "shadow-consolidated-entry-capture",
       "description": "New consolidated Shadows freeze exact reference indicators and wait on invalid evidence without rewriting history.",
       "files": [

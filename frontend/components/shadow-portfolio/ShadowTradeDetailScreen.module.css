@@ -240,3 +240,7 @@
   .detailRow { grid-template-columns: 1fr; gap: 4px; }
   .detailValue { text-align: left; }
 }
+
+.indicatorEvidence { grid-column: 1 / -1; color: var(--muted); min-width: 0; }
+.indicatorEvidence summary { cursor: pointer; padding: 4px 0; }
+.indicatorEvidence pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10px; }

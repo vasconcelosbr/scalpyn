@@ -62,7 +62,7 @@ test("keeps raw data and builds an analysis-friendly comparison", () => {
     chartError: null,
   });
 
-  assert.equal(exported.export_metadata.schema_version, "2.2.0");
+  assert.equal(exported.export_metadata.schema_version, "2.3.0");
   assert.equal(exported.export_metadata.completeness.chart_loaded, true);
   assert.equal(exported.chart?.markers.sell.outcome, "TP_HIT");
   assert.equal(exported.raw.trade_detail, detail);
@@ -109,4 +109,31 @@ test("creates a traceable and browser-safe filename", () => {
     shadowTradeExportFilename(detail),
     "shadow-trade_BTC_USDT_TP_HIT_2026-08-01T12-15-00-000Z_trade-123.json",
   );
+});
+
+test("exports frozen consolidated diagnostics separately from ML projection", () => {
+  const captured = {
+    ...detail, entry_metrics: null, features_snapshot: { rsi: 51 },
+    entry_capture: {
+      status: "CAPTURED" as const, reference_decision_id: 123,
+      indicators: {
+        rsi: { value: 51, timeframe: "5m", envelope: { period: 14, source_provider: "gate.io" } },
+        score: { value: 70 },
+      },
+    },
+  };
+  const exported = buildShadowTradeExport(captured, null);
+  assert.deepEqual(exported.snapshots.indicators_at_entry, { rsi: 51, score: 70 });
+  assert.deepEqual(exported.snapshots.ml_features_at_entry, { rsi: 51 });
+  assert.deepEqual(exported.snapshots.entry_capture, captured.entry_capture);
+  assert.deepEqual(exported.indicator_analysis.entry_metrics, exported.snapshots.indicators_at_entry);
+});
+
+test("does not reconstruct historical consolidated entries from exit data", () => {
+  const exported = buildShadowTradeExport({
+    ...detail, features_snapshot: {}, entry_metrics: null,
+    entry_capture: { status: "NOT_CAPTURED" },
+  }, null);
+  assert.deepEqual(exported.snapshots.indicators_at_entry, {});
+  assert.equal(exported.snapshots.entry_capture?.status, "NOT_CAPTURED");
 });

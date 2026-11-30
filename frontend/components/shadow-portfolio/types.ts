@@ -84,6 +84,19 @@ export interface ShadowTradeDetail {
   decision_created_at: string | null;
   decision_reasons: Record<string, unknown> | null;
   decision_metrics: Record<string, unknown> | null;
+  entry_capture?: {
+    version?: string;
+    status: "CAPTURED" | "NOT_CAPTURED";
+    source?: string;
+    reference_decision_id?: number;
+    observation_id?: string;
+    decision_at?: string;
+    entry_at?: string;
+    captured_at?: string;
+    indicators?: Record<string, unknown>;
+    indicators_hash?: string;
+    reason?: string;
+  } | null;
   entry_metrics: Record<string, unknown> | null;
   exit_metrics: Record<string, unknown> | null;
   profile_version: string | null;

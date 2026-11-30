@@ -6,7 +6,7 @@ import { Activity, AlertTriangle, ArrowLeft, Clock, Crosshair, Database, Downloa
 
 import { ApiError, apiGet } from "@/lib/api";
 import { formatDateTime } from "@/lib/datetime";
-import { buildShadowTradeExport, shadowTradeExportFilename } from "./shadowTradeExport";
+import { buildShadowTradeExport, shadowTradeExportFilename, entryIndicators } from "./shadowTradeExport";
 import { TradeCandlestickChart } from "./TradeCandlestickChart";
 import type { ShadowTradeChartResponse, ShadowTradeDetail } from "./types";
 import styles from "./ShadowTradeDetailScreen.module.css";
@@ -106,11 +106,13 @@ function SnapshotPanel({
   data,
   emptyMessage = "Sem dados.",
   filterMacro = false,
+  evidence,
 }: {
   title: string;
   data: Record<string, unknown> | null;
   emptyMessage?: string;
   filterMacro?: boolean;
+  evidence?: Record<string, unknown>;
 }) {
   const captureFailed = data?.["_capture_failed"] === true;
   const entries = Object.entries(data ?? {})
@@ -126,6 +128,12 @@ function SnapshotPanel({
           <div className={styles.snapshotRow} key={key}>
             <span className={styles.snapshotKey}>{key}</span>
             <span className={styles.snapshotValue}>{fmtValue(value)}</span>
+            {evidence?.[key] && typeof evidence[key] === "object" ? (
+              <details className={styles.indicatorEvidence}>
+                <summary>Origem, parâmetros e horários</summary>
+                <pre>{JSON.stringify(evidence[key], null, 2)}</pre>
+              </details>
+            ) : null}
           </div>
         ))
       )}
@@ -238,7 +246,7 @@ export function ShadowTradeDetailScreen({ shadowId }: { shadowId: string }) {
     return () => { cancelled = true; };
   }, [shadowId]);
 
-  const entryMetrics = data?.entry_metrics ?? data?.features_snapshot ?? {};
+  const entryMetrics = data ? entryIndicators(data) : {};
   const exitMetrics = data?.exit_metrics ?? (
     data?.features_snapshot_exit?.["_capture_failed"] === true ? {} : data?.features_snapshot_exit ?? {}
   );
@@ -425,7 +433,9 @@ export function ShadowTradeDetailScreen({ shadowId }: { shadowId: string }) {
             <div className={styles.cardHeader}><h2 className={styles.cardTitle}><Activity size={15} /> Indicadores e configuração</h2><div className={styles.cardMeta}><span>Todos os campos persistidos, sem rolagem interna</span></div></div>
             <div className={styles.section}><div className={styles.snapshotGrid}>
               <SnapshotPanel title="Config Snapshot" data={data.config_snapshot} />
-              <SnapshotPanel title="Indicadores na entrada" data={data.features_snapshot} filterMacro />
+              <SnapshotPanel title="Indicadores na entrada" data={entryMetrics}
+                evidence={data.entry_capture?.indicators}
+                emptyMessage="Dados de entrada não capturados." />
               <SnapshotPanel title="Indicadores na saída" data={data.features_snapshot_exit} filterMacro emptyMessage={exitSnapshotMessage(data)} />
             </div></div>
           </section>
