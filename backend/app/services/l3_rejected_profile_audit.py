@@ -1,5 +1,6 @@
 """Refresh authored-rule evidence for candidates removed by pre-L3 gates."""
 from datetime import datetime, timezone
+from copy import deepcopy
 
 from .l3_authorization_contract_v3 import build_authorization_contract
 
@@ -32,6 +33,10 @@ def build_rejected_profile_audits(assets, passed, *, profile_config, watchlist,
             "event_type": "L3_REJECTED_PROFILE_AUDIT",
             "reasons": {"pre_l3_gate": "Excluded before operational L3 evaluation"},
             "metrics": {"l3_authorization_contract_v3": contract,
+                        # Preserve the calculation already used for this score,
+                        # including candidates excluded before operational L3.
+                        "score_provenance": deepcopy(asset.get("_score_provenance")),
+                        "score_components": deepcopy(asset.get("_score_components")),
                         "indicators_snapshot": asset.get("indicators") or {},
                         "price": asset.get("price")},
             "created_at": now, "_profile_id": watchlist.profile_id,

@@ -55,6 +55,12 @@ def test_pre_gate_rejection_refreshes_current_profile_without_execution(value, a
 @pytest.mark.asyncio
 async def test_diagnostic_persists_despite_recent_decision_and_never_creates_outbox():
     now, wl, profile, asset = fixture()
+    from app.tasks.pipeline_scan import _apply_robust_authoritative_scoring
+    from app.services.watchlist_score_breakdown import project_score_breakdown
+    score_config = {'scoring_rules': [dict(id='adx', indicator='adx', operator='>', value=20, points=69),
+                                     dict(id='missing', indicator='rsi', operator='>', value=70, points=56)]}
+    await _apply_robust_authoritative_scoring([asset], score_config=score_config,
+                                            is_futures=False, emit_metrics=False)
     decisions = build_rejected_profile_audits([asset], [], profile_config=profile,
         watchlist=wl, profile_meta=dict(name='M5', version=now), evaluated_at=now)
     class DB:
@@ -71,6 +77,14 @@ async def test_diagnostic_persists_despite_recent_decision_and_never_creates_out
     assert len(db.added) == 1 and isinstance(db.added[0], DecisionLog)
     assert not any(isinstance(row, L3AuthorizationOutbox) for row in db.added)
     assert result[0]['decision'] == 'BLOCK'
+    saved = db.added[0]
+    evidence = project_score_breakdown(dict(id=saved.id, score=saved.score,
+        score_provenance=saved.metrics['score_provenance']))
+    assert evidence['status'] == 'COMPLETE'
+    assert evidence['calculation']['total'] == saved.score == 55.2
+    assert evidence['calculation']['rules'][0]['actual'] == 23
+    asset['_score_provenance']['calculation']['rules'][0]['actual'] = 99
+    assert saved.metrics['score_provenance']['calculation']['rules'][0]['actual'] == 23
 
 
 def test_scanner_audits_excluded_candidates_before_operational_evaluation():

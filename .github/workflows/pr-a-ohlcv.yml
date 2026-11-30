@@ -64,7 +64,7 @@ jobs:
         run: |
           python -m alembic heads
           python -m pytest -q tests/test_configurable_exhaustion.py tests/test_exhaustion_runtime.py tests/test_score_capabilities_api.py
-          python -m pytest -q tests/test_watchlist_asset_diagnostic.py tests/test_watchlist_score_breakdown.py
+          python -m pytest -q tests/test_watchlist_asset_diagnostic.py tests/test_watchlist_score_breakdown.py tests/test_l3_rejected_profile_audit.py
           python -m pytest -q tests/test_profile_block_timeframes.py tests/test_profile_block_producer_identities.py
           python -m pytest -q tests/test_mtf_queue_starvation.py
           python -m pytest -q tests/test_mtf_profile_score.py tests/test_mtf_progressive_filters.py

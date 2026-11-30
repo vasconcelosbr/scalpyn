@@ -3609,6 +3609,14 @@
       "description": "Watchlist breakdown uses frozen rule operands and points from its displayed decision; no read-time rescore or invented historical matrix.",
       "files": [
         {
+          "path": "backend/app/services/l3_rejected_profile_audit.py",
+          "contains_all": ["deepcopy(asset.get(\"_score_provenance\"))"]
+        },
+        {
+          "path": "backend/tests/test_l3_rejected_profile_audit.py",
+          "contains_all": ["project_score_breakdown", "saved.score == 55.2"]
+        },
+        {
           "path": "backend/app/services/robust_indicators/score.py",
           "contains_all": [
             "WATCHLIST_FROZEN_SCORE_BREAKDOWN",
