@@ -142,6 +142,8 @@ async def prepare_block_candle_inputs(db, assets: list[dict], profile: dict, *, 
     """
     from .indicators_provider import get_timeframe_indicators, get_closed_block_rsi6
 
+    from .profile_book_inputs import prepare_profile_book_inputs
+    assets = await prepare_profile_book_inputs(db, assets, profile)
     requested_by_timeframe: dict[str, set[str]] = {}
     if profile.get("default_timeframe") == "4h":
         requested_by_timeframe["4h"] = set()

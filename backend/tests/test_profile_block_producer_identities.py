@@ -47,3 +47,39 @@ def test_strict_rvol_is_importable_and_blocked_on_exact_closed_series():
     asset={'symbol':'TEST_USDT','rvol_strict':999,'_merged_indicators':SimpleNamespace(candidates=[{
         **cond,'actual':0.49,'computed_at':now,'source_timestamp':now,'age_seconds':0,'candle_closed':True}])}
     assert BlockEngine(config['block_rules']).evaluate(asset)['blocked'] is True
+
+@pytest.mark.asyncio
+async def test_declared_book_fetches_real_gate_snapshot_once_and_preserves_other_sources(monkeypatch):
+    from app.services import profile_book_inputs as inputs
+    from app.services.block_condition_timeframe import prepare_block_candle_inputs
+    from unittest.mock import AsyncMock
+    now=datetime.now(timezone.utc).isoformat()
+    config=AsyncMock(return_value=({'market_data_fallback':{'orderbook_depth_levels':5}},{}))
+    fetch=AsyncMock(return_value={'bids':[['10','2']],'asks':[['11','3']], '_observed_at':now})
+    monkeypatch.setattr(inputs,'load_canonical_indicator_config',config)
+    monkeypatch.setattr(inputs.market_data_service,'fetch_raw_orderbook',fetch)
+    cond=rule('orderbook_depth_usdt',20000,source='live_order_book',source_provider='gate',provider_policy_id='observed_order_book_v1',snapshot=True)
+    profile={'block_rules':{'blocks':[{'conditions':[cond]}]}}
+    asset={'symbol':'TEST_USDT','orderbook_depth_usdt':999999,'_l3_live_order_book_snapshot':{'values':{'spread_pct':0.1}}}
+    prepared=await prepare_block_candle_inputs(object(),[asset],profile)
+    assert asset.get('_profile_book_candidates') is None
+    assert prepared[0]['_l3_live_order_book_snapshot']==asset['_l3_live_order_book_snapshot']
+    assert block_condition_data(cond,prepared[0])['orderbook_depth_usdt']==53
+    assert prepared[0]['_profile_book_candidates'][0]['source_timestamp']==now
+    fetch.assert_awaited_once_with('TEST_USDT',limit=5)
+    assert await prepare_block_candle_inputs(object(),prepared,profile)==prepared
+    assert fetch.await_count==1
+    assert await inputs.prepare_profile_book_inputs(object(),[asset],{'block_rules':{'blocks':[]}})==[asset]
+    assert fetch.await_count==1
+
+
+@pytest.mark.asyncio
+async def test_declared_book_failure_never_relabels_candle_metadata(monkeypatch):
+    from app.services import profile_book_inputs as inputs
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr(inputs,'load_canonical_indicator_config',AsyncMock(return_value=({'market_data_fallback':{'orderbook_depth_levels':5}},{})))
+    monkeypatch.setattr(inputs.market_data_service,'fetch_raw_orderbook',AsyncMock(return_value=None))
+    cond=rule('orderbook_depth_usdt',20000,source='live_order_book',source_provider='gate',provider_policy_id='observed_order_book_v1',snapshot=True)
+    asset={'symbol':'TEST_USDT','orderbook_depth_usdt':999999}
+    prepared=await inputs.prepare_profile_book_inputs(object(),[asset],{'block_rules':{'blocks':[{'conditions':[cond]}]}})
+    assert block_condition_data(cond,prepared[0])['orderbook_depth_usdt'] is None

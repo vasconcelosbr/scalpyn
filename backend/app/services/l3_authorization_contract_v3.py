@@ -541,6 +541,8 @@ def build_feature_registry(asset: dict, *, evaluated_at: datetime) -> list[dict]
         registry.append(_registry_candidate(
             raw, market_scope=market_scope, evaluated_at=evaluated_at
         ))
+    registry.extend(_registry_candidate(row, market_scope=market_scope, evaluated_at=evaluated_at)
+                    for row in asset.get("_profile_book_candidates") or [])
     registry.extend(_derived_candle_candidates(registry))
     registry.extend(_live_candidates(
         asset.get("_l3_live_order_flow_snapshot"),

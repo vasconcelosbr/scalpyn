@@ -7,3 +7,5 @@ Freshness is displayed and editable per condition. New conditions inherit config
 Explicit book/liquidity conditions resolve exact source evidence before BlockEngine evaluates thresholds. Missing, stale, fallback-provider or mismatched readings remain unavailable. Existing missing-data handling is preserved; this change does not replace missing readings with zero or claim they passed.
 
 Validation includes editor save/reopen, profile API validation of the generated payload, zero/boundary liquidity tests, exact book-source and freshness checks, and strict RVOL candle identity.
+
+When the supplied depth is candle-tagged metadata, a declared Gate book-depth rule requests an actual Gate snapshot. It uses the configured producer depth, the collector concurrency bound and resilient cache, and reuses the fetched observation within the same evaluation. Profiles without this rule incur no additional book requests. A failed request remains unavailable and never borrows a candle timestamp.
