@@ -3314,6 +3314,7 @@ async def _profile_display_payload(wl, user_id, db, profile_config):
             stage='L3', profile_id=str(wl.profile_id), timestamp=row['evaluated_at'],
             snapshot=snapshot, alpha_score=row['alpha_score']),
             'data_reasons': row['data_reasons'], 'decision_id': row['decision_id'],
+            'score_breakdown': row.get('score_breakdown'),
             'executable': False, 'execution_authority': False}
         if row.get('entry_exhaustion'):
             item['entry_exhaustion'] = row['entry_exhaustion']

@@ -47,6 +47,8 @@ categories without needing per-category normalisation.
 from __future__ import annotations
 
 import logging
+import math
+from copy import deepcopy
 import operator as op
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional
@@ -81,6 +83,17 @@ _OPERATOR_ENVELOPE_REMAP: Dict[str, str] = {
 }
 
 
+def _frozen_evidence(value):
+    """Keep unavailable/non-finite readings JSON-safe without inventing a zero."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _frozen_evidence(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_frozen_evidence(v) for v in value]
+    return deepcopy(value)
+
+
 @dataclass
 class ScoreResult:
     """Deterministic score outcome (Task #211)."""
@@ -96,6 +109,7 @@ class ScoreResult:
     global_confidence: float = 0.0
     valid_indicators: int = 0
     total_indicators: int = 0
+    calculation: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -110,6 +124,7 @@ class ScoreResult:
             "global_confidence": round(self.global_confidence, 4),
             "valid_indicators": self.valid_indicators,
             "total_indicators": self.total_indicators,
+            "calculation": deepcopy(self.calculation),
         }
 
 
@@ -265,6 +280,9 @@ def calculate_score_with_confidence(
 
     raw_numerator = 0.0
     points_denominator = 0.0
+    # WATCHLIST_FROZEN_SCORE_BREAKDOWN: capture evidence in the scoring loop,
+    # never reconstruct an old score with today's matrix or indicator values.
+    rule_evaluations: List[Dict[str, Any]] = []
 
     for rule in rules:
         name = (rule.get("indicator") or "").strip().lower()
@@ -275,10 +293,6 @@ def calculate_score_with_confidence(
             points = float(rule.get("points") or 0)
         except (TypeError, ValueError):
             points = 0.0
-        if points <= 0:
-            continue
-        points_denominator += points
-
         category = _resolve_category(rule)
         resolved_name = _OPERATOR_ENVELOPE_REMAP.get(rule_operator, name)
         if name == "breakout_distance_pct":
@@ -286,13 +300,37 @@ def calculate_score_with_confidence(
 
             resolved_name = resolve_breakout_indicator(rule.get("reference_window")) or ""
         env = envelopes.get(resolved_name)
+        rule_id = rule.get("id") or f"{name}_{rule_operator}"
+        operand_names = [resolved_name]
+        if isinstance(rule.get("value"), str) and rule["value"] in envelopes:
+            operand_names.append(rule["value"])
+        if rule_operator in ("di+>di-", "di->di+"):
+            operand_names.extend(["di_plus", "di_minus"])
+        if rule_operator in _BOOL_TREND_OPS or rule_operator == "ema9<ema50":
+            operand_names.extend(key for key in ("ema9", "ema50", "ema200")
+                                 if key in rule_operator and key in envelopes)
+        evidence = {
+            "rule_id": str(rule_id), "category": category,
+            "rule": _frozen_evidence(dict(rule)), "resolved_indicator": resolved_name,
+            "operands": {key: _frozen_evidence(envelopes[key].to_dict()) if key in envelopes else None
+                         for key in dict.fromkeys(operand_names)},
+            "actual": _frozen_evidence(env.value) if env is not None else None,
+            "possible_points": points if points > 0 else 0.0,
+            "awarded_points": 0.0, "matched": False,
+            "status": "IGNORED_NON_POSITIVE_POINTS" if points <= 0 else "DATA_UNAVAILABLE",
+        }
+        rule_evaluations.append(evidence)
+        if points <= 0:
+            continue
+        points_denominator += points
         if env is None or not env.is_usable:
             continue
 
-        rule_id = rule.get("id") or f"{name}_{rule_operator}"
         evaluated_rule_ids.append(str(rule_id))
+        evidence["status"] = "NOT_MATCHED"
 
         if _evaluate_rule(rule, env, envelopes):
+            evidence.update(status="MATCHED", matched=True, awarded_points=points)
             raw_numerator += points
             components[category] += points
             confidences_used.append(env.confidence)
@@ -338,6 +376,13 @@ def calculate_score_with_confidence(
         global_confidence=global_conf,
         valid_indicators=valid_n,
         total_indicators=total_n,
+        calculation={
+            "version": "deterministic_rule_points_v1", "rules": rule_evaluations,
+            "earned_points": raw_numerator, "possible_points": points_denominator,
+            "unrounded_score": score, "total": round(score, 2),
+            "formula": "clamp(earned_points / possible_points * 100, 0, 100)",
+            "confidence_affects_points": False,
+        },
     )
 
 
