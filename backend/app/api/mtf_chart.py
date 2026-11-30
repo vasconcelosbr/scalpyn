@@ -1,7 +1,7 @@
 """Authenticated chart reads. GET routes never schedule or persist evaluations."""
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import ValidationError
+from pydantic import ValidationError, BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
@@ -85,6 +85,24 @@ async def update_config(payload: MTFChartConfig, db: AsyncSession = Depends(get_
         raise HTTPException(422, "WATCHLIST_NOT_OWNED_OR_NOT_SPOT")
     return await config_service.update_config(db, "mtf_analysis", uid, payload.model_dump(), uid,
         change_description="Gráfico MTF: configuração experimental exclusivamente observacional")
+
+
+class MTFDraftRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    config: MTFChartConfig
+    symbol: str = Field(min_length=1, max_length=64)
+    watchlist_id: str = Field(min_length=1, max_length=64)
+
+
+@router.post('/config/evaluate')
+async def evaluate_config(payload: MTFDraftRequest, response: Response,
+                          db: AsyncSession = Depends(get_db), uid: UUID = Depends(get_current_user_id)):
+    from ..services.mtf_editor import evaluate_draft
+    response.headers['Cache-Control'] = 'private, no-store'
+    try:
+        return await evaluate_draft(db, uid, payload.config, payload.symbol, payload.watchlist_id)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.put("/preferences")
