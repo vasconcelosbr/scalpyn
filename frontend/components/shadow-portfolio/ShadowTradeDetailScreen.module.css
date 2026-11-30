@@ -152,9 +152,10 @@
 .heroStatLabel { color: var(--dim); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; }
 .heroStatValue { margin-top: 5px; font: 650 15px/1.2 "JetBrains Mono", ui-monospace, monospace; }
 
-.stack { display: grid; gap: 18px; margin-top: 18px; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 18px; }
 
 .card {
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.018), transparent 42%), var(--surface);
@@ -189,7 +190,7 @@
 .detailValue { overflow-wrap: anywhere; text-align: right; font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 
 .auditGrid { display: grid; grid-template-columns: 1fr 1.35fr 0.65fr; gap: 14px; }
-.subcard { padding: 13px; border: 1px solid var(--border); border-radius: 9px; background: rgba(5, 8, 13, 0.48); }
+.subcard { min-width: 0; padding: 13px; border: 1px solid var(--border); border-radius: 9px; background: rgba(5, 8, 13, 0.48); }
 .subcardTitle { margin-bottom: 9px; color: var(--dim); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; }
 .reasonList { display: flex; flex-wrap: wrap; gap: 6px; }
 .reason { padding: 4px 7px; border: 1px solid var(--red); border-radius: 4px; color: var(--red); font: 10px/1.35 "JetBrains Mono", ui-monospace, monospace; }
@@ -238,6 +239,7 @@
   .downloadButton { width: 100%; justify-self: stretch; }
   .cardHeader, .section { padding: 14px; }
   .detailRow { grid-template-columns: 1fr; gap: 4px; }
+  .snapshotRow, .metricRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detailValue { text-align: left; }
 }
 
