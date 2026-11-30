@@ -386,7 +386,7 @@ export default function ScoreEngineSettings() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Score Engine Configuration</h1>
-          <p className="text-[var(--text-secondary)] mt-1 text-[13px]">Configure Alpha Score weights, scoring rules, and classification thresholds.</p>
+          <p className="text-[var(--text-secondary)] mt-1 text-[13px]">Configure a matriz de score, os pesos, as classificações e o índice separado de exaustão de entrada.</p>
         </div>
         <div className="flex items-center gap-2">
         <ModuleAIAnalysisAction originModule="score_engine" originView="settings-score" supportsRegenerative compact />
