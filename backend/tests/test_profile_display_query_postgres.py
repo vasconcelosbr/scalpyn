@@ -26,6 +26,7 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
             'price':id, 'historical_features':['unused feature registry'] * 2000,
             'score_provenance': {'matrix_hash': str(id), 'available': True},
             'score_components': {'momentum': id},
+            'entry_exhaustion': {'score': id, 'config_hash': str(id)},
             'l3_authorization_contract_v3': {
                 'lineage':{'profile_id':str(profile)}, 'evaluated_at':at.isoformat(),
                 'sections':{'block_rules':{'blocks':[]}},
@@ -49,6 +50,7 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
     legacy=(sa.select(DecisionLog.id,DecisionLog.symbol,DecisionLog.profile_id,DecisionLog.score,
         DecisionLog.metrics['score_provenance'].label('score_provenance'),
         DecisionLog.metrics['score_components'].label('score_components'),
+        DecisionLog.metrics['entry_exhaustion'].label('entry_exhaustion'),
         DecisionLog.metrics['price'].label('price'),contract['lineage'].label('lineage'),
         contract['evaluated_at'].label('evaluated_at'),contract['sections'].label('sections'),
         contract['profile_execution_contract']['profile_projection_hash'].label('profile_hash'))
@@ -63,6 +65,8 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
     assert new[2]['lineage'] is None and new[2]['sections'] is None
     assert new[5]['score_provenance'] == {'matrix_hash': '5', 'available': True}
     assert new[5]['score_components'] == {'momentum': 5}
+    assert new[5]['entry_exhaustion'] == {'score': 5, 'config_hash': '5'}
+    assert new[2]['entry_exhaustion'] is None
     # A newer scan exists, but enrichment must use the selected Watchlist snapshot.
     frozen = db.execute(latest_profile_decisions_statement(user_id=uid, pairs=pairs,
         decision_ids={1, 4, 8, 9})).mappings().all()
