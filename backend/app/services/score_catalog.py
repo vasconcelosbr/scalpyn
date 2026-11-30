@@ -41,6 +41,16 @@ def catalog(indicator_config=None):
                    value_modes=['constant','indicator'] if kind=='number' else ['constant'],
                    parameter_policy='Identidade do produtor; alterar período somente quando a fonte disponibilizar a mesma configuração.')
         family = 'rsi' if name.startswith('rsi') else 'adx' if name.startswith(('adx','di_')) else 'macd' if name.startswith('macd') else 'bollinger' if name.startswith('bb_') else 'parabolic_sar' if name.startswith('psar') else 'atr' if name.startswith('atr') else 'ema' if name.startswith('ema') else 'stochastic' if name.startswith('stoch') else name
+        # PROFILE_BLOCK_PRODUCER_IDENTITIES: metadata from the actual producer,
+        # not a synthetic source or an automatic strategy freshness threshold.
+        if name == 'liquidity_score':
+            row['profile_identity'] = {'source':'decision_context', 'source_provider':'robust_score',
+                                       'provider_policy_id':'spot_decision_context_v1'}
+        elif name == 'orderbook_depth_usdt':
+            row['profile_identity'] = {'source':'live_order_book', 'source_provider':'gate',
+                                       'provider_policy_id':'observed_order_book_v1', 'snapshot':True}
+        elif name == 'rvol_strict':
+            row['profile_identity'] = {'source':'ohlcv', **identities.get(name, {})}
         row['producer_config'] = (indicator_config or {}).get(family)
         row['description'] = description(name, row['description'])
         if kind in ('boolean','string'):row['unit']='boolean' if kind=='boolean' else 'enum'

@@ -53,6 +53,7 @@ export const STRATEGY_PROFILE_INDICATORS: readonly IndicatorCatalogEntry[] = [
   entry("spread_pct", "Spread %", "number", "liquidity", { noTimeframe: true, unit: "percent" }),
   entry("orderbook_depth_usdt", "Profundidade Book (USDT)", "number", "liquidity", { noTimeframe: true }),
   entry("taker_ratio", "Taker Ratio (buy/(buy+sell), 0-1)", "number", "liquidity", { noTimeframe: true }),
+  entry("rvol_strict", "Volume relativo estrito (rvol_strict)", "number", "liquidity", { sections: BLOCK_ONLY, requiresPeriod: true }),
   entry("volume_spike", "Volume Spike", "number", "liquidity", { defaultPeriod: 20 }),
   entry("volume_delta", "Volume Delta", "number", "liquidity", { noTimeframe: true }),
   entry("orderbook_pressure", "Orderbook Pressure", "number", "liquidity", { noTimeframe: true }),

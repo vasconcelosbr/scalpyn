@@ -30,7 +30,7 @@ def _contract(
 
 _NUMBER_IDS = {
     "volume_24h", "market_cap", "price", "change_24h", "spread_pct",
-    "orderbook_depth_usdt", "taker_ratio", "volume_spike", "volume_delta",
+    "orderbook_depth_usdt", "taker_ratio", "rvol_strict", "volume_spike", "volume_delta",
     "orderbook_pressure", "bid_ask_imbalance", "funding_rate", "obv",
     "ema5_distance_pct", "ema9_distance_pct", "ema21_distance_pct",
     "ema50_distance_pct", "ema200_distance_pct", "vwap_distance_pct",
@@ -50,6 +50,7 @@ PROFILE_INDICATOR_CONTRACT: Dict[str, Dict[str, Any]] = {
 PROFILE_INDICATOR_CONTRACT.update({
     "macd_signal": _contract("string"),
     "psar_trend": _contract("string"),
+    "rvol_strict": _contract(sections={"block_rules"}),
     "di_trend": _contract("boolean"),
     "ema_full_alignment": _contract("boolean"),
     "ema9_gt_ema21": _contract("boolean"),

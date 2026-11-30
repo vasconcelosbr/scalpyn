@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { AlertTriangle, ArrowLeft, Loader2, Power, PowerOff, Save, Play, ShieldOff, Zap, Plus, Trash2, Target } from "lucide-react";
-import { apiPatch, apiPost } from "@/lib/api";
+import useSWR from "swr";
+import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import { ConditionBuilder, NumericInput, type ScoreRule } from "./ConditionBuilder";
 import { WeightSliders } from "./WeightSliders";
 import { FeatureTemporalIdentity } from "./FeatureTemporalIdentity";
@@ -30,7 +31,9 @@ import {
   profileBooleanSelection,
   updateProfileConditionIndicator,
   withProfileCalculationIdentities,
+  withProfileProducerIdentities,
   profileTemporalIdentity,
+  candlePolicyForTimeframe,
   serializeProfileEditorConfig,
   withoutProfileFeatureIdentity,
 } from "@/lib/profileConditionState";
@@ -89,6 +92,7 @@ type RuleConditionType = "threshold" | "boolean" | "comparison";
 type RuleValue = string | number | boolean | null | undefined;
 
 interface RuleCondition {
+  max_age_seconds?: number;
   id: string;
   type: RuleConditionType;
   indicator?: string;
@@ -509,11 +513,12 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
   const [description, setDescription]       = useState(profile?.description || "");
   const [config, setConfig]                 = useState<any>(() => normalizeProfileConfig(profile?.config));
   const [profileRole, setProfileRole]       = useState<ProfileRole | null>(profile?.profile_role || null);
+  const { data: producerCatalog } = useSWR<{ indicators: any[] }>("/config/score/catalog", (url: string) => apiGet<{ indicators: any[] }>(url), { revalidateOnFocus: false });
   const sourcePolicies = useMemo(
-    () => withProfileCalculationIdentities(
+    () => withProfileProducerIdentities(withProfileCalculationIdentities(
       profileSourcePoliciesForEditor(spotEngineConfig, profile?.profile_type, profileRole, config), indicatorConfig,
-    ),
-    [spotEngineConfig, indicatorConfig, profile?.profile_type, profileRole, config.l3_order_flow_window_seconds],
+    ), producerCatalog),
+    [spotEngineConfig, indicatorConfig, producerCatalog, profile?.profile_type, profileRole, config.l3_order_flow_window_seconds],
   );
   const [activeTab, setActiveTab]           = useState<ActiveTab>("filters");
   const [testResult, setTestResult]         = useState<any>(null);
@@ -1532,6 +1537,21 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                             </select>
 
                             <FeatureTemporalIdentity condition={condition} policies={sourcePolicies} defaultTimeframe={block.timeframe || config.default_timeframe || "5m"} />
+                            {["liquidity_score", "orderbook_depth_usdt", "rvol_strict"].includes(condition.indicator || "") && (
+                              <div className="w-full text-xs text-[var(--text-secondary)] space-y-2">
+                                <p>{condition.indicator === "liquidity_score" ? "Componente do score de liquidez calculado pelo motor de score. Fonte: robust_score."
+                                  : condition.indicator === "orderbook_depth_usdt" ? "Snapshot do livro Gate: soma em USDT dos níveis de compra e venda coletados. Uma leitura ausente ou vencida permanece indisponível."
+                                  : "Volume do candle fechado dividido pela média dos candles anteriores, excluindo o candle avaliado da média. O período segue a configuração do produtor."}</p>
+                                <label className="flex items-center gap-2">Validade máxima dos dados (segundos)
+                                  <input type="number" min="1" step="1" className="input h-8 w-28"
+                                    aria-label="Validade máxima do indicador"
+                                    value={condition.max_age_seconds ?? (condition.indicator === "rvol_strict" ? candlePolicyForTimeframe(sourcePolicies.ohlcv || {}, block.timeframe || config.default_timeframe || "").max_age_seconds : sourcePolicies[condition.indicator === "liquidity_score" ? "decision_context" : "live_order_book"]?.max_age_seconds) as number ?? ""}
+                                    placeholder="Configurar"
+                                    onChange={(e) => updateBlockCondition(block.id, condition.id, { max_age_seconds: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                                </label>
+                                {!producerCatalog && <p className="text-amber-400">Aguardando o catálogo de origem dos indicadores.</p>}
+                              </div>
+                            )}
                             {condition.type === "comparison" ? (
                               <>
                                 <select
@@ -1547,7 +1567,7 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                   <input
                                     type="number"
                                     className="input h-8 w-20 text-[12px] font-mono text-center"
-                                    value={condition.period ?? ""}
+                                    value={condition.period ?? (condition.indicator === "rvol_strict" ? producerCatalog?.indicators.find((row: any) => row.id === "rvol_strict")?.calculation?.period : "") ?? ""}
                                     onChange={(e) => {
                                       const v = parseInt(e.target.value, 10);
                                       updateBlockCondition(block.id, condition.id, { period: isNaN(v) ? undefined : v });
@@ -1615,13 +1635,13 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                   <input
                                     type="number"
                                     className="input h-8 w-20 text-[12px] font-mono text-center"
-                                    value={condition.period ?? ""}
+                                    value={condition.period ?? (condition.indicator === "rvol_strict" ? producerCatalog?.indicators.find((row: any) => row.id === "rvol_strict")?.calculation?.period : "") ?? ""}
                                     onChange={(e) => {
                                       const v = parseInt(e.target.value, 10);
                                       updateBlockCondition(block.id, condition.id, { period: isNaN(v) ? undefined : v });
                                     }}
-                                    placeholder={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
-                                    title={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
+                                    placeholder={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período" : `P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
+                                    title={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período do indicador na configuração do produtor" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
                                   />
                                 )}
                                 <select
@@ -1693,13 +1713,13 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                   <input
                                     type="number"
                                     className="input h-8 w-20 text-[12px] font-mono text-center"
-                                    value={condition.period ?? ""}
+                                    value={condition.period ?? (condition.indicator === "rvol_strict" ? producerCatalog?.indicators.find((row: any) => row.id === "rvol_strict")?.calculation?.period : "") ?? ""}
                                     onChange={(e) => {
                                       const v = parseInt(e.target.value, 10);
                                       updateBlockCondition(block.id, condition.id, { period: isNaN(v) ? undefined : v });
                                     }}
-                                    placeholder={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
-                                    title={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
+                                    placeholder={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período" : `P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
+                                    title={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período do indicador na configuração do produtor" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
                                   />
                                     )}
                                     <select

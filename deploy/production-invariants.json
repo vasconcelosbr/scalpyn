@@ -3543,6 +3543,39 @@
           ]
         }
       ]
+    },
+    {
+      "id": "profile-block-producer-identities",
+      "files": [
+        {
+          "path": "backend/app/services/score_catalog.py",
+          "contains_all": [
+            "PROFILE_BLOCK_PRODUCER_IDENTITIES",
+            "observed_order_book_v1"
+          ]
+        },
+        {
+          "path": "backend/app/services/block_condition_timeframe.py",
+          "contains_all": [
+            "PROFILE_BLOCK_LIVE_IDENTITIES",
+            "build_feature_registry"
+          ]
+        },
+        {
+          "path": "frontend/lib/profileConditionState.ts",
+          "contains_all": [
+            "withProfileProducerIdentities"
+          ]
+        },
+        {
+          "path": "backend/tests/test_profile_block_producer_identities.py",
+          "contains_all": [
+            "test_book_exact_snapshot_freshness_and_no_flat_fallback",
+            "test_liquidity_component_zero_and_boundaries"
+          ]
+        }
+      ],
+      "description": "Profile blocks use canonical liquidity, book snapshot and strict RVOL identities; freshness stays editable and invalid sources remain unavailable."
     }
   ]
 }
