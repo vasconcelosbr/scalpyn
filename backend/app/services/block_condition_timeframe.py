@@ -40,6 +40,8 @@ def block_condition_data(condition: dict, asset: dict, *, scheduler_group: Optio
     data = {**(asset.get("indicators") or {}), **asset}
     candidates = list(getattr(asset.get("_merged_indicators"), "candidates", []) or [])
     candidates.extend(asset.get("_block_ohlcv_candidates") or [])
+    if asset.get('_configured_exhaustion_candidate'):
+        candidates=[c for c in candidates if c.get('indicator')!='entry_exhaustion_score']+[asset['_configured_exhaustion_candidate']]
     diagnostics = []
     for reference in references:
         if reference.get("source") != "ohlcv" or not reference.get("timeframe"):
@@ -184,4 +186,5 @@ async def prepare_block_candle_inputs(db, assets: list[dict], profile: dict, *, 
                             indicators[key] = value
                             asset[key] = value
                     asset["indicators"] = indicators
-    return prepared
+    from .exhaustion_runtime import install_exhaustion
+    return [install_exhaustion(a, a['_entry_exhaustion'], a['_entry_exhaustion']['user_id']) if a.get('_entry_exhaustion') else a for a in prepared]

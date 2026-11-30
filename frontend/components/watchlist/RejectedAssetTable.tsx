@@ -577,7 +577,7 @@ export function WatchlistDecisionTable({
                           if (raw == null) return <span className="text-[#334155]">—</span>;
                           const val = typeof raw === 'number' ? raw : Number(raw);
                           if (!isFinite(val)) return <span className="text-[#334155]">—</span>;
-                          const color = val >= 75 ? '#F87171' : val >= 50 ? '#FBBF24' : '#34D399';
+                          const color = (item as any).entry_exhaustion?.classification?.color || (val >= 75 ? '#F87171' : val >= 50 ? '#FBBF24' : '#34D399');
                           return (
                             <span className="font-mono text-[10px] font-semibold" style={{ color }} title="Exaustão de Entrada (0=baixa · 100=máxima)">
                               {val.toFixed(0)}
@@ -675,8 +675,9 @@ export function WatchlistDecisionTable({
                             if (raw == null) return null;
                             const score = typeof raw === 'number' ? raw : Number(raw);
                             if (!isFinite(score)) return null;
-                            const color = score >= 75 ? '#F87171' : score >= 50 ? '#FBBF24' : '#34D399';
-                            const label = score >= 75 ? 'ALTO' : score >= 50 ? 'MÉDIO' : 'BAIXO';
+                            const classification = (item as any).entry_exhaustion?.classification;
+                            const color = classification?.color || (score >= 75 ? '#F87171' : score >= 50 ? '#FBBF24' : '#34D399');
+                            const label = classification?.label || (score >= 75 ? 'ALTO' : score >= 50 ? 'MÉDIO' : 'BAIXO');
                             return (
                               <div className="mt-4 rounded-xl border border-[#1E2433] bg-[#0A0B10] p-4">
                                 <div className="mb-2 flex items-center justify-between">
@@ -695,7 +696,7 @@ export function WatchlistDecisionTable({
                                   />
                                 </div>
                                 <div className="mt-1.5 text-[10px] text-[#4B5563]">
-                                  Observacional — não bloqueia trades. 0 = sem exaustão · 100 = máxima exaustão de entrada.
+                                  Índice de exaustão. Os bloqueios dependem das regras habilitadas no profile. Configuração gerenciada em Score Engine Configuration.
                                 </div>
                               </div>
                             );

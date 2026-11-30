@@ -164,6 +164,11 @@ async def _capture_one(db: AsyncSession, row: Mapping[str, Any]) -> dict[str, An
         ),
         regime=regime,
     )
+    frozen = pending.get('configured_exhaustion') or _mapping(row.get('config_snapshot')).get('entry_exhaustion') or _mapping(row.get('decision_metrics')).get('entry_exhaustion')
+    if frozen:
+        contract['configured_exhaustion'] = frozen
+        contract['schema_version'] = 'entry_risk_features_v2'
+        return contract
     observed_legacy = features.get("entry_exhaustion_score")
     captured_legacy = (contract.get("legacy") or {}).get("entry_exhaustion_score")
     if observed_legacy is not None and captured_legacy is not None:
@@ -186,9 +191,9 @@ async def capture_pending_entry_risk(
     rows = (await db.execute(text("""
         SELECT st.id, st.user_id, st.symbol, st.exchange, st.entry_timestamp,
                st.created_at, st.profile_id, st.profile_name, st.profile_version_id,
-               st.features_snapshot, st.feature_source_times,
+               st.features_snapshot, st.feature_source_times, st.config_snapshot,
                st.entry_risk_features_json,
-               dl.created_at AS decision_created_at
+               dl.created_at AS decision_created_at, dl.metrics AS decision_metrics
           FROM shadow_trades st
           LEFT JOIN decisions_log dl ON dl.id = st.decision_id
          WHERE st.entry_risk_capture_status IN ('PENDING','ERROR')

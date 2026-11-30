@@ -531,6 +531,10 @@ def build_feature_registry(asset: dict, *, evaluated_at: datetime) -> list[dict]
         raw for raw in asset.get("_block_ohlcv_candidates") or []
         if row_key(raw) not in merged_rows
     ]
+    configured = asset.get('_configured_exhaustion_candidate')
+    if configured:
+        raw_candidates = [r for r in raw_candidates if r.get('indicator') != 'entry_exhaustion_score'] + [configured]
+        block_rows = [r for r in block_rows if r.get('indicator') != 'entry_exhaustion_score']
     for raw in [*raw_candidates, *block_rows]:
         if not raw.get("indicator"):
             continue

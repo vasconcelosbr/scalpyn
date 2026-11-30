@@ -247,13 +247,17 @@ async def update_config(
         # v1 is observation-only by construction.  Literal[False] rejects an
         # attempted operational activation instead of silently accepting it.
         payload = EntryRiskObservationConfig.model_validate(payload).model_dump(mode="json")
-    updated = await config_service.update_config(
-        db=db,
-        config_type=config_type,
-        user_id=user_id,
-        new_json=payload,
-        changed_by=user_id,
-        pool_id=pool_id,
-        change_description=change_description
-    )
+    try:
+        updated = await config_service.update_config(
+            db=db,
+            config_type=config_type,
+            user_id=user_id,
+            new_json=payload,
+            changed_by=user_id,
+            pool_id=pool_id,
+            change_description=change_description
+        )
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+
     return {"status": "success", "config_type": config_type, "data": updated}

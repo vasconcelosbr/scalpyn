@@ -251,6 +251,7 @@ export function ShadowTradeDetailScreen({ shadowId }: { shadowId: string }) {
     data?.features_snapshot_exit?.["_capture_failed"] === true ? {} : data?.features_snapshot_exit ?? {}
   );
   const entryRisk = data?.entry_risk_features ?? {};
+  const configuredExhaustion = entryRisk.configured_exhaustion ?? data?.config_snapshot?.entry_exhaustion;
   const legacyRisk = (entryRisk.legacy ?? {}) as Record<string, unknown>;
   const momentumRisk = (entryRisk.momentum_intensity ?? {}) as Record<string, unknown>;
   const exhaustionRisk = (entryRisk.exhaustion_risk ?? {}) as Record<string, unknown>;
@@ -425,7 +426,8 @@ export function ShadowTradeDetailScreen({ shadowId }: { shadowId: string }) {
                   <DetailRow label="Efeito operacional" value="FALSE · não são probabilidades" />
                 </div>
               </div>
-              <SnapshotPanel title="Entry Risk Features v1" data={data.entry_risk_features ?? null} />
+              {!!configuredExhaustion && <SnapshotPanel title="Exaustão configurada · snapshot da entrada" data={configuredExhaustion as Record<string, unknown>} />}
+              <SnapshotPanel title="Entry Risk Features" data={data.entry_risk_features ?? null} />
             </div>
           </section>
 

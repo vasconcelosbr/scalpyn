@@ -1,0 +1,590 @@
+[
+  {
+    "id": "price",
+    "label": "Price",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "market_cap",
+    "label": "Market Cap",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "change_24h",
+    "label": "Variacao 24h %",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "volume_24h",
+    "label": "Volume 24h",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "ema5",
+    "label": "EMA 5",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "ema9",
+    "label": "EMA 9",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "ema21",
+    "label": "EMA 21",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "ema50",
+    "label": "EMA 50",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "ema200",
+    "label": "EMA 200",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "alpha_score",
+    "label": "Alpha Score",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "score",
+    "label": "Alpha Score",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "liquidity_score",
+    "label": "Liquidity Score",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "momentum_score",
+    "label": "Momentum Score",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "rsi",
+    "label": "RSI",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "adx",
+    "label": "ADX",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "macd",
+    "label": "MACD",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "macd_signal",
+    "label": "MACD Signal",
+    "kind": "string",
+    "category": "momentum"
+  },
+  {
+    "id": "macd_histogram",
+    "label": "MACD Histogram",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "ema_trend",
+    "label": "ema_trend",
+    "kind": "boolean",
+    "category": "market_structure"
+  },
+  {
+    "id": "adx_acceleration",
+    "label": "ADX Acceleration",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "taker_ratio",
+    "label": "Taker Ratio (buy/(buy+sell), 0-1)",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "buy_pressure",
+    "label": "buy_pressure",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "taker_buy_volume",
+    "label": "taker_buy_volume",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "taker_sell_volume",
+    "label": "taker_sell_volume",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "volume_spike",
+    "label": "Volume Spike",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "volume_delta",
+    "label": "Volume Delta",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "di_plus",
+    "label": "DI+",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "di_minus",
+    "label": "DI-",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "di_trend",
+    "label": "DI+ > DI- (Alta)",
+    "kind": "boolean",
+    "category": "market_structure"
+  },
+  {
+    "id": "spread_pct",
+    "label": "Spread %",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "orderbook_depth_usdt",
+    "label": "Profundidade Book (USDT)",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "orderbook_pressure",
+    "label": "Orderbook Pressure",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "bid_ask_imbalance",
+    "label": "Bid/Ask Imbalance",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "bb_width",
+    "label": "Bollinger Width",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "stoch_k",
+    "label": "Stochastic %K",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "stoch_d",
+    "label": "Stochastic %D",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "obv",
+    "label": "OBV",
+    "kind": "number",
+    "category": "liquidity"
+  },
+  {
+    "id": "atr",
+    "label": "ATR",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "atr_pct",
+    "label": "ATR % (atr_pct)",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "atr_percent",
+    "label": "ATR %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "psar_trend",
+    "label": "PSAR Trend (psar_trend)",
+    "kind": "string",
+    "category": "market_structure"
+  },
+  {
+    "id": "zscore",
+    "label": "Z-Score",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "funding_rate",
+    "label": "Funding Rate",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "ema9_gt_ema21",
+    "label": "EMA9 > EMA21",
+    "kind": "boolean",
+    "category": "signal"
+  },
+  {
+    "id": "ema9_gt_ema50",
+    "label": "EMA9 > EMA50",
+    "kind": "boolean",
+    "category": "signal"
+  },
+  {
+    "id": "ema50_gt_ema200",
+    "label": "EMA50 > EMA200",
+    "kind": "boolean",
+    "category": "signal"
+  },
+  {
+    "id": "ema_full_alignment",
+    "label": "EMA Full Alignment",
+    "kind": "boolean",
+    "category": "signal"
+  },
+  {
+    "id": "ema5_distance_pct",
+    "label": "EMA 5 Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "ema9_distance_pct",
+    "label": "EMA 9 Distance %",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "ema21_distance_pct",
+    "label": "EMA 21 Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "ema50_distance_pct",
+    "label": "EMA 50 Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "ema200_distance_pct",
+    "label": "EMA 200 Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "vwap_distance_pct",
+    "label": "VWAP Distance %",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "bb_upper_distance_pct",
+    "label": "BB Upper Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "bb_middle_distance_pct",
+    "label": "BB Middle Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "bb_lower_distance_pct",
+    "label": "BB Lower Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "recent_high_5m_distance_pct",
+    "label": "Recent High 5m Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "recent_high_15m_distance_pct",
+    "label": "Recent High 15m Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "recent_high_30m_distance_pct",
+    "label": "Recent High 30m Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "recent_high_1h_distance_pct",
+    "label": "Recent High 1h Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "recent_low_15m_distance_pct",
+    "label": "Recent Low 15m Distance %",
+    "kind": "number",
+    "category": "market_structure"
+  },
+  {
+    "id": "breakout_distance_pct",
+    "label": "Breakout Distance %",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "price_change_1m_pct",
+    "label": "Price Change 1m %",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "price_change_5m_pct",
+    "label": "Price Change 5m %",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "price_change_15m_pct",
+    "label": "Price Change 15m %",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "adx_slope_3",
+    "label": "ADX Slope 3",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "rsi_slope_3",
+    "label": "RSI Slope 3",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "rsi_slope_5",
+    "label": "rsi_slope_5",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "macd_hist_slope_3",
+    "label": "MACD Histogram Slope 3",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "macd_hist_slope_5",
+    "label": "MACD Histogram Slope 5",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "macd_histogram_pct",
+    "label": "macd_histogram_pct",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "rvol_strict",
+    "label": "rvol_strict",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "vwap",
+    "label": "vwap",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "vwap_reclaim_bool",
+    "label": "vwap_reclaim_bool",
+    "kind": "boolean",
+    "category": "momentum"
+  },
+  {
+    "id": "higher_highs_5",
+    "label": "Higher Highs 5",
+    "kind": "boolean",
+    "category": "momentum"
+  },
+  {
+    "id": "higher_lows_5",
+    "label": "higher_lows_5",
+    "kind": "boolean",
+    "category": "momentum"
+  },
+  {
+    "id": "di_plus_minus_diff",
+    "label": "di_plus_minus_diff",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "macd_signal_line",
+    "label": "MACD Signal Line",
+    "kind": "number",
+    "category": "momentum"
+  },
+  {
+    "id": "market_structure_score",
+    "label": "market_structure_score",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "signal_score",
+    "label": "signal_score",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "ema21_ema50_distance_pct",
+    "label": "ema21_ema50_distance_pct",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "ema21_slope_pct",
+    "label": "ema21_slope_pct",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "ema50_slope_pct",
+    "label": "ema50_slope_pct",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "volume_last_candle_base",
+    "label": "volume_last_candle_base",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "volume_last_candle_usdt",
+    "label": "volume_last_candle_usdt",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "macd_histogram_prev",
+    "label": "macd_histogram_prev",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "macd_histogram_slope",
+    "label": "macd_histogram_slope",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "macd_histogram_mean_10",
+    "label": "macd_histogram_mean_10",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "macd_histogram_std_10",
+    "label": "macd_histogram_std_10",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "bb_upper",
+    "label": "bb_upper",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "bb_middle",
+    "label": "bb_middle",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "bb_lower",
+    "label": "bb_lower",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "psar",
+    "label": "psar",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "psar_ep",
+    "label": "psar_ep",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "psar_af",
+    "label": "psar_af",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "psar_distance_pct",
+    "label": "psar_distance_pct",
+    "kind": "number",
+    "category": "signal"
+  },
+  {
+    "id": "psar_reversal",
+    "label": "psar_reversal",
+    "kind": "boolean",
+    "category": "signal"
+  },
+  {
+    "id": "rsi_6",
+    "label": "rsi_6",
+    "kind": "number",
+    "category": "signal"
+  }
+]
