@@ -62,7 +62,9 @@ export interface TriggerDiagnostics {
 }
 export interface StageTimeframes { structure: Timeframe; zone: Timeframe; trigger: Timeframe }
 export interface Analysis {
-  stage_label?: string; stage_pending?: string; simulation_ready?: boolean; trigger_blockers?: string[];
+  stage_label?: string; stage_pending?: string; trigger_blockers?: string[];
+  /** Compatibility metadata for the MTF plan; never authorizes Shadow admission. */
+  simulation_ready?: boolean;
   progressive_filters?: {enabled:boolean;version:string};
   risk_audit?: {version:string; status:'PASS'|'BLOCK'|'PENDING'; checks:TriggerCheck[]; reasons:string[]};
   signal_contract?: {signal_id:string; eligible:boolean; signal_status:string; confirmed_at:string|null; expires_at:string|null; config_hash:string; audit_version:string|null};

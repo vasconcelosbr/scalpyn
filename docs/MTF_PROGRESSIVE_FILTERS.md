@@ -21,12 +21,18 @@ sem o modo; seus hashes e decisões não mudam na publicação.
 
 O universo do Consolidado permanece nos aprovados do perfil M5, com seu score
 canônico. Falta de dados atuais continua pendente. Sem plano válido, um Armado
-permanece Armado com “Aguardando plano” e não origina simulação. Um gatilho sem
+permanece Armado com “Plano MTF pendente”, sem bloqueio automático do Shadow. Um gatilho sem
 filtros tem rótulo explícito e não inventa um padrão de candle. Condições de
 GATILHO pendentes não apagam um ARMADO válido no modo gradual.
 
 O feed consolidado inclui ARMADO e GATILHO, sempre com o estado real. Nova
-simulação Shadow no modo gradual exige plano válido e publicação vigente.
+simulação Shadow admite ambos os estados, inclusive no modo gradual, sem exigir
+plano MTF, `simulation_ready` ou publicação exclusiva de GATILHO. O campo
+`simulation_ready` é mantido por compatibilidade como informação do plano MTF.
+A captura valida sua própria cotação atual, indicadores, TP/SL e política de saída,
+aprovação do perfil, atualidade, isolamento por usuário e deduplicação.
+Operação já aberta, observação consumida/vencida e dados indisponíveis são
+registrados pelos motivos reais; não são criadas entradas retroativas.
 Seu snapshot congela a configuração da observação, estados ativos e parâmetros.
 Histórico e posições abertas não são recalculados; ordens reais continuam sem
 autorização. As políticas próprias de entrada/saída e capacidade do Shadow

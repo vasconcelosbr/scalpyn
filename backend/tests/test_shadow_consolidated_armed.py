@@ -151,8 +151,14 @@ def test_capture_preserves_history_reentry_and_observation_identity(store, marke
     item['mtf']['status'] = signal
     frozen = {'mtf_config_snapshot': {'progressive_filters': {'enabled': True}, 'indicators': {'rsi': {'period': 14}}}} if progressive else {}
     monkeypatch.setattr(service, 'progressive_config_snapshot', AsyncMock(return_value=deepcopy(frozen)))
-    current=AsyncMock(return_value=(item,{"status":signal,"execution_authority":False}))
-    monkeypatch.setattr(service,"current_observation",current)
+    # Exercise the real stage admission and final current-observation checks.
+    item['mtf'].update(progressive_filters={'enabled': progressive}, simulation_ready=False,
+                       signal_contract={'eligible': False})
+    analysis = {"status": signal, "execution_authority": False, "plan": None,
+                "simulation_ready": False, "trigger": None,
+                "progressive_filters": {'enabled': progressive}}
+    monkeypatch.setattr(service, 'load_l3_armed_display', AsyncMock(return_value={
+        'items': [item], 'analyses': {item['symbol']: analysis}}))
     async def capture():
         with store() as db:
             result=await service.capture_one(Adapter(db),user_id=uid,symbol=item['symbol'],
@@ -179,6 +185,7 @@ def test_capture_preserves_history_reentry_and_observation_identity(store, marke
         assert evidence["entry_at"] != evidence["decision_at"]
         assert row.config_snapshot['l3_consolidated']['execution_authority'] is False
         assert row.config_snapshot['l3_consolidated']['entry_signal'] == signal
+        assert row.config_snapshot['l3_consolidated']['analysis'] == analysis
         if progressive: assert row.config_snapshot['mtf_config_snapshot'] == frozen['mtf_config_snapshot']
         else: assert 'mtf_config_snapshot' not in row.config_snapshot
         assert row.config_snapshot['l3_consolidated']['source_asset_watchlist_id'] == str(db.get(PipelineWatchlist,UUID(item['watchlist_id'])).source_watchlist_id)
@@ -242,7 +249,9 @@ def test_entry_signal_uses_frozen_origin_without_inventing_legacy_labels():
 
 def test_concurrent_workers_create_only_one_shadow(store, market, monkeypatch):
     uid,item=seed(store)
-    monkeypatch.setattr(service,'current_observation',AsyncMock(return_value=(item,{'status':'ARMED'})))
+    item['mtf'].update(progressive_filters={'enabled': True}, simulation_ready=False)
+    monkeypatch.setattr(service, 'load_l3_armed_display', AsyncMock(return_value={
+        'items': [item], 'analyses': {item['symbol']: {'status': 'ARMED', 'plan': None}}}))
     def capture(_):
         with store() as db:
             result=asyncio.run(service.capture_one(Adapter(db),user_id=uid,symbol=item['symbol'],
@@ -442,3 +451,16 @@ def test_pending_cycle_logs_reason_without_error_or_consumption(store, monkeypat
         assert asyncio.run(service.capture_approved_shadows(uid,config()))==0
     assert "pending=1" in caplog.text and "ENTRY_INDICATORS_EMPTY" in caplog.text
     assert "CAPTURE_FAILED" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_progressive_armed_expired_observation_waits(monkeypatch):
+    from app.services.shadow_entry_capture import EntryCapturePending
+    oid = uuid4()
+    item = dict(symbol='BTC_USDT', mtf=dict(status='ARMED', observation_id=str(oid),
+        progressive_filters={'enabled': True}, simulation_ready=False,
+        valid_until=(datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat()))
+    monkeypatch.setattr(service, 'load_l3_armed_display', AsyncMock(return_value={
+        'items': [item], 'analyses': {item['symbol']: {'status': 'ARMED', 'plan': None}}}))
+    with pytest.raises(EntryCapturePending, match='SHADOW_SIGNAL_OBSERVATION_NO_LONGER_CURRENT'):
+        await service.current_observation(None, user_id=uuid4(), symbol=item['symbol'], observation_id=oid)

@@ -65,10 +65,11 @@ def finalize_metadata(result, cfg):
     result.pop('stage_label', None)
     result.pop('stage_pending', None)
     result['progressive_filters'] = snapshot(cfg)
+    # Compatibility metadata for the MTF plan only, never Shadow admission.
     result['simulation_ready'] = (result['status'] in ('ARMED', 'TRIGGERED') and valid_plan(result.get('plan'))
                                   and not result.get('trigger_blockers') and not result.get('vetoes'))
     if result['status'] == 'ARMED' and not valid_plan(result.get('plan')):
-        result['stage_pending'] = 'Aguardando plano'
+        result['stage_pending'] = 'Plano MTF pendente'
     elif result['status'] == 'WAIT' and result.get('vetoes'):
         result['stage_pending'] = 'Aguardando dados'
     if result['status'] == 'TRIGGERED' and result['progressive_filters']['trigger']['no_strategy_filters']:
