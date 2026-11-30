@@ -1342,8 +1342,8 @@
         {
           "path": "frontend/app/settings/score/page.tsx",
           "contains_all": [
-            "PRICE_POSITION_INDICATORS",
-            "Price Position",
+            "/config/score/catalog",
+            "SCORE_INDICATOR_REFERENCE",
             "reference_window"
           ]
         },
