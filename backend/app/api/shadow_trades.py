@@ -826,6 +826,10 @@ def _to_detail(
         ):
             exit_metrics = dict(row.features_snapshot_exit)
 
+    from ..services.shadow_entry_capture import detail_entry_capture
+    entry_capture = detail_entry_capture(row)
+    if entry_capture and entry_capture.get("status") == "CAPTURED":
+        entry_metrics = flatten_entry_snapshot(entry_capture["indicators"])
     measurement_ready = measurement is not None and measurement.status == "READY"
     consolidation = consolidation_override or _consolidation_payload(row)
     return ShadowTradeDetail(
@@ -905,6 +909,7 @@ def _to_detail(
         if row.funding_rate_at_entry is not None else None,
         n_concurrent_signals=row.n_concurrent_signals,
         entry_metrics=entry_metrics,
+        entry_capture=entry_capture,
         exit_metrics=exit_metrics,
         mae_pct=float(measurement.mae_pct) if measurement_ready and measurement.mae_pct is not None else None,
         mfe_pct=float(measurement.mfe_pct) if measurement_ready and measurement.mfe_pct is not None else None,

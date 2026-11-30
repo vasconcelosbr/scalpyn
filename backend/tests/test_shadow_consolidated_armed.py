@@ -84,6 +84,7 @@ def store():
 
 def seed(store):
     uid, pid, wid, aid, parent_id = uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
+    vid, sid = uuid4(), uuid4()
     now = datetime.now(timezone.utc)
     with store() as db:
         db.add(ConfigProfile(user_id=uid, config_type="spot_engine", is_active=True,
@@ -92,7 +93,29 @@ def seed(store):
             config={"entry_triggers":{"conditions":[]}}))
         db.add(PipelineWatchlist(id=parent_id,user_id=uid,name="Parent",level="L2",market_mode="spot"))
         db.add(PipelineWatchlist(id=wid,user_id=uid,name="Original",level="L3",market_mode="spot",profile_id=pid,source_watchlist_id=parent_id))
-        db.add(PipelineWatchlistAsset(id=aid,watchlist_id=parent_id,symbol="BTC_USDT",analysis_snapshot={"indicators":[{"key":"rsi","value":50}]}))
+        db.add(PipelineWatchlistAsset(id=aid,watchlist_id=parent_id,symbol="BTC_USDT",analysis_snapshot={"details":{"indicators":["ADX","BB Width"]}}))
+        from app.ml.feature_contract_v2 import REQUIRED_DIRECTIONAL_FEATURES
+        from app.services.profile_runtime_config import canonical_profile_config_hash
+        rules = {"entry_triggers":{"conditions":[]}}
+        profile_hash = canonical_profile_config_hash(rules)
+        indicators = {k: {"value": v, "ts": now.isoformat(), "stale": False,
+            "timeframe": "5m", "envelope": {"status":"VALID", "period":14,
+            "source_provider":"gate.io", "available_at":now.isoformat()}}
+            for k,v in {"rsi":50, "atr_pct":1, **dict.fromkeys(REQUIRED_DIRECTIONAL_FEATURES, 1)}.items()}
+        indicators["score"] = {"value":70}
+        indicators["momentum_score"] = {"value":25}
+        execution = {"status":"MATCH", "profile_version_id":str(vid),
+            "version_config_hash":profile_hash, "profile_projection_hash":profile_hash}
+        db.add(DecisionLog(id=123, user_id=uid, symbol="BTC_USDT", profile_id=pid,
+            profile_version=now, created_at=now, strategy="PROFILE", decision="ALLOW",
+            metrics={"indicators_snapshot":indicators, "l3_gate_v2":{"execution_contract":execution},
+                "l3_authorization_contract_v3":{"authorization_status":"ALLOW",
+                    "evaluated_at":now.isoformat(), "sections":{},
+                    "profile_execution_contract":execution,
+                    "lineage":{"watchlist_id":str(wid),"profile_id":str(pid),"profile_version":now.isoformat()}}}))
+        db.execute(sa.text("INSERT INTO score_engine_versions VALUES (:id, 'score-hash')"), {"id":sid})
+        db.execute(sa.text("INSERT INTO profile_versions VALUES (:id,:pid,:sid,:hash,'CHAMPION',1)"),
+            {"id":vid,"pid":pid,"sid":sid,"hash":profile_hash})
         db.commit()
     item = dict(symbol="BTC_USDT", profile_id=str(pid),watchlist_id=str(wid),asset_id=str(aid),
         candidate_profile_ids=[str(pid)],candidate_profile_names=["Reference"],decision_id=123,
@@ -140,6 +163,16 @@ def test_capture_preserves_history_reentry_and_observation_identity(store, marke
         assert row.profile_name=='Reference' and row.watchlist_name=='Original'
         assert row.entry_price==100 and row.tp_price==102 and row.sl_price==99
         assert row.eligible_for_training is False
+        assert row.features_snapshot["rsi"] == 50
+        assert "score" not in row.features_snapshot
+        assert row.config_snapshot["feature_contract_errors"] == []
+        assert row.lineage_status == "EXACT"
+        evidence = _to_detail(row).entry_capture
+        assert evidence["reference_decision_id"] == 123
+        assert evidence["indicators"]["score"]["value"] == 70
+        assert _to_detail(row).entry_metrics["score"] == 70
+        assert evidence["indicators"]["rsi"]["envelope"]["period"] == 14
+        assert evidence["entry_at"] != evidence["decision_at"]
         assert row.config_snapshot['l3_consolidated']['execution_authority'] is False
         assert row.config_snapshot['l3_consolidated']['entry_signal'] == signal
         assert row.config_snapshot['l3_consolidated']['source_asset_watchlist_id'] == str(db.get(PipelineWatchlist,UUID(item['watchlist_id'])).source_watchlist_id)
@@ -250,6 +283,8 @@ def test_quote_expiring_during_final_revalidation_cannot_insert(store,market,mon
     monkeypatch.setattr(writer,'datetime',Clock)
     monkeypatch.setattr(shadow_entry_quote,'capture_entry_quote',AsyncMock(return_value=frozen))
     uid,item=seed(store)
+    frozen.update(quote())
+    original = dict(frozen)
     calls=0
     async def revalidate(*args,**kwargs):
         nonlocal calls
@@ -309,3 +344,95 @@ def test_source_choice_is_gui_schema_validated():
     assert ShadowRuntimeConfig().approved_source == "L3"
     assert ShadowRuntimeConfig(approved_source="L3_CONSOLIDATED").model_dump()["approved_source"] == "L3_CONSOLIDATED"
     with pytest.raises(ValidationError): ShadowRuntimeConfig(approved_source="M5")
+
+
+@pytest.mark.parametrize("problem", ["empty","missing_required","future","stale","owner","symbol","profile","watchlist","config","version"])
+def test_invalid_entry_waits_without_consuming_observation_then_recovers(store, market, monkeypatch, problem):
+    from copy import deepcopy
+    from app.services.shadow_entry_capture import EntryCapturePending
+    uid,item=seed(store)
+    monkeypatch.setattr(service,"current_observation",AsyncMock(return_value=(item,{})))
+    with store() as db:
+        reference=db.get(DecisionLog,123)
+        original=deepcopy(reference.metrics)
+        original_ids=(reference.user_id,reference.symbol,reference.profile_id)
+        metrics=deepcopy(original)
+        if problem=="empty": metrics["indicators_snapshot"]={}
+        elif problem=="missing_required": del metrics["indicators_snapshot"]["atr_pct"]
+        elif problem=="future": metrics["indicators_snapshot"]["rsi"]["ts"]=(datetime.now(timezone.utc)+timedelta(days=1)).isoformat()
+        elif problem=="stale": metrics["indicators_snapshot"]["rsi"]["stale"]=True
+        elif problem=="owner": reference.user_id=uuid4()
+        elif problem=="symbol": reference.symbol="OTHER_USDT"
+        elif problem=="profile": reference.profile_id=uuid4()
+        elif problem=="watchlist": metrics["l3_authorization_contract_v3"]["lineage"]["watchlist_id"]=str(uuid4())
+        elif problem=="config": metrics["l3_authorization_contract_v3"]["profile_execution_contract"]["profile_projection_hash"]="changed"
+        elif problem=="version": metrics["l3_gate_v2"]["execution_contract"]["profile_version_id"]=str(uuid4())
+        reference.metrics=metrics
+        db.commit()
+        with pytest.raises(EntryCapturePending):
+            asyncio.run(service.capture_one(Adapter(db),user_id=uid,symbol=item["symbol"],
+                observation_id=item["mtf"]["observation_id"],user_config=config()))
+        assert db.scalar(sa.select(sa.func.count()).select_from(ShadowTrade))==0
+        reference.user_id,reference.symbol,reference.profile_id=original_ids
+        reference.metrics=original
+        db.commit()
+        result=asyncio.run(service.capture_one(Adapter(db),user_id=uid,symbol=item["symbol"],
+            observation_id=item["mtf"]["observation_id"],user_config=config()))
+        db.commit()
+        assert result
+        assert db.scalar(sa.select(sa.func.count()).select_from(ShadowTrade))==1
+
+
+def test_reference_change_during_quote_waits(store, market, monkeypatch):
+    from copy import deepcopy
+    from app.services.shadow_entry_capture import EntryCapturePending
+    uid,item=seed(store)
+    changed=deepcopy(item);changed["decision_id"]=124
+    monkeypatch.setattr(service,"current_observation",AsyncMock(side_effect=[(item,{}),(changed,{})]))
+    with store() as db:
+        with pytest.raises(EntryCapturePending,match="REFERENCE_CHANGED"):
+            asyncio.run(service.capture_one(Adapter(db),user_id=uid,symbol=item["symbol"],
+                observation_id=item["mtf"]["observation_id"],user_config=config()))
+        assert db.scalar(sa.select(sa.func.count()).select_from(ShadowTrade))==0
+
+
+def test_legacy_empty_capture_is_reported_not_reconstructed():
+    from app.services.shadow_entry_capture import detail_entry_capture
+    row=SimpleNamespace(source="L3_CONSOLIDATED",features_snapshot={},config_snapshot={})
+    assert detail_entry_capture(row)["status"]=="NOT_CAPTURED"
+    assert row.features_snapshot=={} and row.config_snapshot=={}
+    row.source="L3_REJECTED"
+    assert detail_entry_capture(row) is None
+
+
+def test_expired_required_profile_reading_waits(store, market, monkeypatch):
+    from copy import deepcopy
+    from app.services.shadow_entry_capture import EntryCapturePending
+    uid,item=seed(store)
+    monkeypatch.setattr(service,"current_observation",AsyncMock(return_value=(item,{})))
+    with store() as db:
+        reference=db.get(DecisionLog,123)
+        metrics=deepcopy(reference.metrics)
+        # Explicit source expiry, independent of MTF freshness.
+        metrics["indicators_snapshot"]["rsi"]["valid_until"]=(datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat()
+        reference.metrics=metrics;db.commit()
+        with pytest.raises(EntryCapturePending,match="INDICATOR_EXPIRED:rsi"):
+            asyncio.run(service.capture_one(Adapter(db),user_id=uid,symbol=item["symbol"],
+                observation_id=item["mtf"]["observation_id"],user_config=config()))
+        assert db.scalar(sa.select(sa.func.count()).select_from(ShadowTrade))==0
+
+
+def test_pending_cycle_logs_reason_without_error_or_consumption(store, monkeypatch, caplog):
+    from app import database
+    from app.services.shadow_entry_capture import EntryCapturePending
+    uid,item=seed(store)
+    @asynccontextmanager
+    async def session():
+        with store() as db: yield Adapter(db)
+    monkeypatch.setattr(database,"CeleryAsyncSessionLocal",session)
+    monkeypatch.setattr(service,"load_l3_armed_display",AsyncMock(return_value={"items":[item]}))
+    monkeypatch.setattr(service,"capture_one",AsyncMock(side_effect=EntryCapturePending("ENTRY_INDICATORS_EMPTY")))
+    with caplog.at_level("INFO",logger=service.__name__):
+        assert asyncio.run(service.capture_approved_shadows(uid,config()))==0
+    assert "pending=1" in caplog.text and "ENTRY_INDICATORS_EMPTY" in caplog.text
+    assert "CAPTURE_FAILED" not in caplog.text
