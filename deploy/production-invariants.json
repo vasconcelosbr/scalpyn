@@ -7,6 +7,43 @@
   },
   "required_features": [
     {
+      "id": "mtf-visual-rule-editor",
+      "description": "Visual ARMADO/GATILHO trees and indicator configuration preserve the existing contract; manual draft evaluation does not publish signals.",
+      "files": [
+        {
+          "path": "frontend/components/mtf/MTFSettingsDialog.tsx",
+          "contains_all": [
+            "MTFRuleEditor",
+            "MTFIndicatorEditor",
+            "MTFDraftTest",
+            "configChanges(config,fresh.config)"
+          ]
+        },
+        {
+          "path": "backend/app/services/mtf_editor.py",
+          "contains_all": [
+            "MTF_VISUAL_DRAFT_READ_ONLY",
+            "include_display=False",
+            "'persisted': False"
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_visual_editor.py",
+          "contains_all": [
+            "test_draft_uses_same_engine_without_config_or_signal_writes",
+            "test_roundtrip_preserves_engine_and_unavailable_or_semantics"
+          ]
+        },
+        {
+          "path": "frontend/lib/mtfRuleEditor.test.ts",
+          "contains_all": [
+            "visual no-op save preserves full loaded contract including legacy scores",
+            "all indicator references including veto and ATR prevent removal"
+          ]
+        }
+      ]
+    },
+    {
       "id": "shadow-frozen-entry-diagnostics-ui",
       "description": "Shadow entry panel and JSON share the complete frozen diagnostic snapshot, distinct from ML features.",
       "files": [

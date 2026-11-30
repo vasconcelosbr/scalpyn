@@ -6,7 +6,9 @@ from ..schemas.mtf_rules import CATALOG, DURATIONS, CONTEXT_FIELDS
 
 
 def catalog():
+    from .mtf_editor import editor_catalog
     return {
+        "editor": editor_catalog(),
         "indicators": CATALOG,
         "timeframes": list(DURATIONS),
         "context_fields": sorted(CONTEXT_FIELDS),
