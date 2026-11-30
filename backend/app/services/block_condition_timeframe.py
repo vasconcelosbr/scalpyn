@@ -44,6 +44,29 @@ def block_condition_data(condition: dict, asset: dict, *, scheduler_group: Optio
         candidates=[c for c in candidates if c.get('indicator')!='entry_exhaustion_score']+[asset['_configured_exhaustion_candidate']]
     diagnostics = []
     for reference in references:
+        # PROFILE_BLOCK_LIVE_IDENTITIES: editor-authored rules consume their
+        # declared producer, never a similarly named flat/candle fallback.
+        indicator = reference.get("indicator") or reference.get("field")
+        if ((indicator == "liquidity_score" and reference.get("provider_policy_id") == "spot_decision_context_v1")
+                or (indicator == "orderbook_depth_usdt" and reference.get("provider_policy_id") == "observed_order_book_v1")):
+            from datetime import datetime, timezone
+            from .l3_authorization_contract_v3 import build_feature_registry, _evaluate_reference
+            registry = build_feature_registry(asset, evaluated_at=datetime.now(timezone.utc))
+            scope = (registry[0].get("market_scope") if registry else None) or asset.get("_l3_market_scope") or {}
+            result = _evaluate_reference(reference, registry, scope, required=True)
+            evidence = result.get("resolved_feature") or {}
+            reason = None if result["status"] == "RESOLVED" else (
+                "indicator_stale" if any(code in {"FEATURE_STALE", "FEATURE_TTL_EXPIRED"} for code in result["reason_codes"]) else "indicator_not_available")
+            data[indicator] = result["actual"] if reason is None else None
+            diagnostics.append({"indicator": indicator, "timeframe": None, "reason": reason,
+                                "reason_codes": result["reason_codes"], "value": data[indicator],
+                                "observed_value": evidence.get("actual"), "source": reference.get("source"),
+                                "source_provider": evidence.get("source_provider"),
+                                "provider_policy_id": evidence.get("provider_policy_id"),
+                                "source_timestamp": evidence.get("source_timestamp"),
+                                "computed_at": evidence.get("computed_at"),
+                                "expected_identity": dict(reference)})
+            continue
         if reference.get("source") != "ohlcv" or not reference.get("timeframe"):
             continue
         indicator = reference.get("indicator") or reference.get("field")
@@ -60,6 +83,11 @@ def block_condition_data(condition: dict, asset: dict, *, scheduler_group: Optio
                 if matches and not filtered:
                     reason = "indicator_identity_mismatch"
                 matches = filtered
+        if indicator == "rvol_strict" and reference.get("parameters") is not None:
+            filtered = [c for c in matches if (c.get("parameters") or {}) == reference["parameters"]]
+            if matches and not filtered:
+                reason = "indicator_identity_mismatch"
+            matches = filtered
         group = reference.get("scheduler_group") or scheduler_group
         filtered = [c for c in matches if in_scheduler_group(c, group)]
         if matches and not filtered:

@@ -5,6 +5,7 @@ import { STRATEGY_PROFILE_INDICATOR_MAP } from "./indicatorCatalog";
 import {
   isProfileComparisonCondition,
   withProfileCalculationIdentities,
+  withProfileProducerIdentities,
   normalizeProfileRuleCondition,
   prepareProfileBlockRuleIdentities,
   prepareProfileEntryTriggerIdentities,
@@ -1051,4 +1052,37 @@ test("di_trend inherits configured ADX period and preserves true/false and block
   assert.ok(prepareProfileBlockRuleIdentities(invalid, policies).issues.some(x => x.endsWith("period_incompatible_with_adx")));
   delete (invalid.block_rules.blocks[0].conditions[0] as Record<string, any>).period;
   assert.ok(prepareProfileBlockRuleIdentities(invalid, withProfileCalculationIdentities(SOURCE_POLICIES, {})).issues.some(x => x.endsWith("period")));
+});
+
+// The producer catalogue supplies identities; the operator supplies freshness.
+test("new liquidity, book and strict RVOL blocks preserve source identity and reopen", () => {
+  const policies = withProfileProducerIdentities({
+    ...SOURCE_POLICIES,
+    decision_context: { allowed_source_providers: ["robust_score", "market_metadata"], provider_policy_id: "spot_decision_context_v1", max_age_seconds: 120 },
+    live_order_book: { allowed_source_providers: ["gate"], provider_policy_id: "observed_order_book_v1", snapshot: true, max_age_seconds: 120 },
+  }, { indicators: [
+    { id: "liquidity_score", profile_identity: { source: "decision_context", source_provider: "robust_score", provider_policy_id: "spot_decision_context_v1" } },
+    { id: "orderbook_depth_usdt", profile_identity: { source: "live_order_book", source_provider: "gate", provider_policy_id: "observed_order_book_v1", snapshot: true } },
+    { id: "rvol_strict", profile_identity: { source: "ohlcv", period: 27, parameters: { baseline: "previous_candles_excluding_current" } }, calculation: { period: 27, parameters: { baseline: "previous_candles_excluding_current" } } },
+  ] });
+  const config = { default_timeframe: "5m", block_rules: { blocks: [
+    { id: "liquidity", conditions: [{ id: "a", type: "threshold", indicator: "liquidity_score", operator: "<", value: 50 }] },
+    { id: "book", conditions: [{ id: "b", type: "threshold", indicator: "orderbook_depth_usdt", operator: "<", value: 20000 }] },
+    { id: "rvol", conditions: [{ id: "c", type: "threshold", indicator: "rvol_strict", operator: "<", value: 0.5 }] },
+    { id: "psar", conditions: [{ id: "d", type: "threshold", indicator: "psar_trend", operator: "==", value: "bearish" }] },
+  ] } };
+  const prepared = prepareProfileBlockRuleIdentities(config, policies);
+  assert.deepEqual(prepared.issues, []);
+  const [liquidity, book, rvol, psar] = prepared.config.block_rules.blocks.map(b => b.conditions[0]) as any[];
+  assert.equal(liquidity.source_provider, "robust_score");
+  assert.equal(liquidity.max_age_seconds, 120);
+  assert.equal(book.source_provider, "gate");
+  assert.equal(book.snapshot, true);
+  assert.equal(book.timeframe, undefined);
+  assert.equal(book.max_age_seconds, 120);
+  assert.equal(rvol.period, 27);
+  assert.deepEqual(rvol.parameters, { baseline: "previous_candles_excluding_current" });
+  assert.equal(rvol.timeframe, "5m");
+  assert.equal(psar.value, "bearish");
+  assert.deepEqual(prepareProfileBlockRuleIdentities(prepared.config, policies, prepared.config).config, prepared.config);
 });

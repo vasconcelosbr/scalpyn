@@ -268,6 +268,22 @@ export function withProfileCalculationIdentities(policies: ProfileSourcePolicies
 }
 
 /** Presentation of configured identity, never a claim of live data availability. */
+export function withProfileProducerIdentities(policies: ProfileSourcePolicies, catalog: { indicators?: any[] } | undefined): ProfileSourcePolicies {
+  const next = structuredClone(policies);
+  for (const row of catalog?.indicators || []) {
+    if (!row.profile_identity) continue;
+    const source = row.profile_identity.source as ProfileFeatureSource;
+    const policy = next[source] || {};
+    next[source] = { ...policy, indicator_identities: {
+      ...(policy.indicator_identities as Record<string, any> || {}), [row.id]: row.profile_identity,
+    } };
+    if (source === "ohlcv") next[source] = { ...next[source], calculation_identities: {
+      ...(policy.calculation_identities as Record<string, any> || {}), [row.id]: row.calculation,
+    } };
+  }
+  return next;
+}
+
 export function profileTemporalIdentity(
   condition: Record<string, any>,
   policies: ProfileSourcePolicies = {},
@@ -374,7 +390,11 @@ function conditionIdentity(
   const basePolicy = policies[source] || {};
   const targetTimeframe = String(condition.timeframe || existing.timeframe || defaultTimeframe || basePolicy.timeframe || "");
   const policy = source === "ohlcv" ? candlePolicyForTimeframe(basePolicy, targetTimeframe) : basePolicy;
+  const producer = (policy.indicator_identities as Record<string, any> | undefined)?.[indicator] || {};
   const reference: Record<string, any> = {
+    ...producer,
+    ...(policy.provider_policy_id ? { provider_policy_id: policy.provider_policy_id,
+      source_provider: configuredProvider(indicator, {}, policy) } : {}),
     ...(existingMatches ? existing : {}),
     indicator,
     source,
@@ -389,7 +409,7 @@ function conditionIdentity(
     const catalog = STRATEGY_PROFILE_INDICATOR_MAP.get(indicator);
     const calculation = (policy.calculation_identities as Record<string, any> | undefined)?.[indicator];
     if (policy.calculation_identities && !calculation
-      && ["adx_slope_3", "macd_hist_slope_3", "bb_upper_distance_pct", "di_trend"].includes(indicator)
+      && ["adx_slope_3", "macd_hist_slope_3", "bb_upper_distance_pct", "di_trend", "rvol_strict"].includes(indicator)
       && condition.period == null) issues.push(`${path}.calculation_config`);
     // Only an explicit producer contract permits removing saved identity.
     // Missing UI defaults do not invalidate MACD/VWAP parameters or slope periods.
@@ -437,9 +457,11 @@ function conditionIdentity(
 
   if (!reference.source_provider) issues.push(`${path}.source_provider`);
   if (!reference.provider_policy_id) issues.push(`${path}.provider_policy_id`);
-  if (condition.required === true && reference.max_age_seconds == null) {
+  if ((condition.required === true || Object.keys(producer).length > 0 && source !== "ohlcv") && reference.max_age_seconds == null) {
     issues.push(`${path}.max_age_seconds`);
   }
+  if (reference.max_age_seconds != null && (typeof reference.max_age_seconds !== "number"
+    || !Number.isFinite(reference.max_age_seconds) || reference.max_age_seconds <= 0)) issues.push(`${path}.max_age_seconds`);
   if (source === "ohlcv") {
     if (!reference.timeframe) issues.push(`${path}.timeframe`);
     if (!reference.candle_policy) issues.push(`${path}.candle_policy`);

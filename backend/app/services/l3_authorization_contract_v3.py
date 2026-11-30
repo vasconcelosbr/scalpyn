@@ -356,7 +356,7 @@ def _decision_context_candidates(
             "actual": actual,
             "source": "decision_context",
             "source_provider": provider,
-            "provider_policy_id": None,
+            "provider_policy_id": "spot_decision_context_v1",
             "source_timestamp": source_at,
             "computed_at": evaluated_at,
             "available_at": evaluated_at,
