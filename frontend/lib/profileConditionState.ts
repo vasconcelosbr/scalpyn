@@ -424,6 +424,7 @@ function conditionIdentity(
       if (configuredPeriod !== undefined) reference.period = configuredPeriod;
       if (catalog?.requiresPeriod && (!Number.isInteger(reference.period) || reference.period <= 0)) issues.push(`${path}.period`);
       if (indicator === "di_trend" && calculation?.period != null && reference.period !== calculation.period) issues.push(`${path}.period_incompatible_with_adx`);
+      if (indicator === "rvol_strict" && calculation?.period != null && reference.period !== calculation.period) issues.push(`${path}.period_incompatible_with_producer`);
       const configuredParameters = (comparisonOperand === "right" ? undefined : condition.parameters)
         ?? reference.parameters ?? calculation?.parameters ?? catalog?.defaultParameters;
       if (configuredParameters !== undefined) reference.parameters = configuredParameters;

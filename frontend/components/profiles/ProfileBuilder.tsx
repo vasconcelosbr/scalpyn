@@ -33,6 +33,7 @@ import {
   withProfileCalculationIdentities,
   withProfileProducerIdentities,
   profileTemporalIdentity,
+  candlePolicyForTimeframe,
   serializeProfileEditorConfig,
   withoutProfileFeatureIdentity,
 } from "@/lib/profileConditionState";
@@ -1544,7 +1545,7 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                 <label className="flex items-center gap-2">Validade máxima dos dados (segundos)
                                   <input type="number" min="1" step="1" className="input h-8 w-28"
                                     aria-label="Validade máxima do indicador"
-                                    value={condition.max_age_seconds ?? sourcePolicies[condition.indicator === "liquidity_score" ? "decision_context" : condition.indicator === "orderbook_depth_usdt" ? "live_order_book" : "ohlcv"]?.max_age_seconds as number ?? ""}
+                                    value={condition.max_age_seconds ?? (condition.indicator === "rvol_strict" ? candlePolicyForTimeframe(sourcePolicies.ohlcv || {}, block.timeframe || config.default_timeframe || "").max_age_seconds : sourcePolicies[condition.indicator === "liquidity_score" ? "decision_context" : "live_order_book"]?.max_age_seconds) as number ?? ""}
                                     placeholder="Configurar"
                                     onChange={(e) => updateBlockCondition(block.id, condition.id, { max_age_seconds: e.target.value === "" ? undefined : Number(e.target.value) })} />
                                 </label>
