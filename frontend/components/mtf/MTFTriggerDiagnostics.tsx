@@ -46,6 +46,7 @@ export function MTFTriggerDiagnostics({analysis, symbol, date, pending}: {
   return <section className="mtf-card mtf-trigger-diagnostics" aria-label="O que falta para o gatilho">
     <div className="mtf-card-title"><strong>O que falta para o GATILHO</strong></div>
     <div className="mtf-panel-body">
+      {analysis?.progressive_filters?.enabled && <p className="mtf-settings-note">{analysis.stage_label || "Filtragem gradual"}{analysis.stage_pending ? ` · ${analysis.stage_pending}` : ""}. Somente exigências ativas restringem a etapa. Elegibilidade para nova simulação: {analysis.simulation_ready ? "plano validado" : "aguardando confirmação e plano válido"}.</p>}
       <p className="mtf-diagnostic-symbol">{symbol.replace('_', '/')}{analysis && <span>{statusLabels[analysis.status]}</span>}</p>
       {analysis?.risk_audit && <p role="status">{analysis.risk_audit.status === 'BLOCK' ? 'Gatilho bloqueado pela auditoria de contexto e risco.' : analysis.risk_audit.status === 'PASS' ? 'Auditoria de contexto e risco atendida.' : 'Auditoria aguardando plano confirmado.'} Score não compensa reprovações obrigatórias.</p>}
       {!analysis || !diagnostic || !coherent ? <p className="mtf-muted" role="status">{pending ?? (!analysis ? 'Aguardando avaliação confirmada deste ativo.' : 'Detalhamento indisponível nesta observação.')}</p> : <>

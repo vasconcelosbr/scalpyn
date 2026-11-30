@@ -1,3 +1,4 @@
+from copy import deepcopy
 """Admission/rollover tested against PostgreSQL and the actual Shadow writer."""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
@@ -144,9 +145,12 @@ def market(monkeypatch):
 
 
 @pytest.mark.parametrize('signal', ['ARMED', 'TRIGGERED'])
-def test_capture_preserves_history_reentry_and_observation_identity(store, market, monkeypatch, signal):
+@pytest.mark.parametrize('progressive', [False, True])
+def test_capture_preserves_history_reentry_and_observation_identity(store, market, monkeypatch, signal, progressive):
     uid,item=seed(store)
     item['mtf']['status'] = signal
+    frozen = {'mtf_config_snapshot': {'progressive_filters': {'enabled': True}, 'indicators': {'rsi': {'period': 14}}}} if progressive else {}
+    monkeypatch.setattr(service, 'progressive_config_snapshot', AsyncMock(return_value=deepcopy(frozen)))
     current=AsyncMock(return_value=(item,{"status":signal,"execution_authority":False}))
     monkeypatch.setattr(service,"current_observation",current)
     async def capture():
@@ -175,6 +179,8 @@ def test_capture_preserves_history_reentry_and_observation_identity(store, marke
         assert evidence["entry_at"] != evidence["decision_at"]
         assert row.config_snapshot['l3_consolidated']['execution_authority'] is False
         assert row.config_snapshot['l3_consolidated']['entry_signal'] == signal
+        if progressive: assert row.config_snapshot['mtf_config_snapshot'] == frozen['mtf_config_snapshot']
+        else: assert 'mtf_config_snapshot' not in row.config_snapshot
         assert row.config_snapshot['l3_consolidated']['source_asset_watchlist_id'] == str(db.get(PipelineWatchlist,UUID(item['watchlist_id'])).source_watchlist_id)
         assert row.watchlist_id == UUID(item['watchlist_id'])
         assert row.config_snapshot['shadow_l3_exit_policy']['config']['mode']=='LEGACY'

@@ -24,7 +24,25 @@ logger = logging.getLogger(__name__)
 
 def eligible_signal_items(display):
     return [item for item in display['items']
-            if item['mtf']['status'] in ('ARMED', 'TRIGGERED')]
+            if item['mtf']['status'] in ('ARMED', 'TRIGGERED')
+            and (not item['mtf'].get('progressive_filters', {}).get('enabled')
+                 or item['mtf'].get('simulation_ready') is True)]
+
+
+async def progressive_config_snapshot(db, user_id, observation_id, analysis):
+    if not analysis.get('progressive_filters', {}).get('enabled'):
+        return {}
+    from ..schemas.mtf_chart import MTFChartConfig
+    from .profile_runtime_config import canonical_hash
+    raw = await db.scalar(text("SELECT payload->'engine_config' FROM mtf_history_observations WHERE id=:id AND user_id=:uid"),
+                          {'id': UUID(str(observation_id)), 'uid': user_id})
+    try:
+        cfg = MTFChartConfig.model_validate(raw)
+    except (ValueError, TypeError):
+        raise EntryCapturePending('MTF_CONFIG_SNAPSHOT_UNAVAILABLE')
+    if canonical_hash(cfg.engine_dump()) != analysis.get('config_hash'):
+        raise EntryCapturePending('MTF_CONFIG_SNAPSHOT_CHANGED')
+    return {'mtf_config_snapshot': deepcopy(raw)}
 
 
 async def configured_source(db, user_id, *, lock=False):
@@ -146,9 +164,10 @@ async def capture_one(db, *, user_id, symbol, observation_id, user_config):
     metrics["shadow_reference_decision_id"] = reference.id
     decision = _SyntheticDecision(user_id=user_id, symbol=symbol,
         created_at=reference.created_at, metrics=metrics)
+    frozen_mtf = await progressive_config_snapshot(db, user_id, observation_id, analysis)
     return await _create_from_decision(db, decision, f"L3_CONSOLIDATED_{signal_status}", user_config,
         source=CONSOLIDATED, lineage=lineage, mtf_observation_id=UUID(str(observation_id)),
-        extra_config={"approved_source": CONSOLIDATED, "l3_consolidated": {
+        extra_config={"approved_source": CONSOLIDATED, **frozen_mtf, "l3_consolidated": {
             "entry_signal": signal_status, "source_asset_id": str(asset.id),
             "source_asset_watchlist_id": str(asset.watchlist_id),
             "observation_id": str(observation_id), "reference_decision_id": item.get("decision_id"),

@@ -62,6 +62,8 @@ export interface TriggerDiagnostics {
 }
 export interface StageTimeframes { structure: Timeframe; zone: Timeframe; trigger: Timeframe }
 export interface Analysis {
+  stage_label?: string; stage_pending?: string; simulation_ready?: boolean; trigger_blockers?: string[];
+  progressive_filters?: {enabled:boolean;version:string};
   risk_audit?: {version:string; status:'PASS'|'BLOCK'|'PENDING'; checks:TriggerCheck[]; reasons:string[]};
   signal_contract?: {signal_id:string; eligible:boolean; signal_status:string; confirmed_at:string|null; expires_at:string|null; config_hash:string; audit_version:string|null};
   stage_results?: {armed:boolean;trigger:boolean};
@@ -108,7 +110,8 @@ export interface RuleOperand { ref?:string; value?:number|string|boolean|number[
 export interface RuleCondition { id:string; label:string; enabled?:boolean; left:RuleOperand; operator:string; right:RuleOperand }
 export interface RuleGroup { logic:'AND'|'OR'; conditions:(RuleCondition|RuleGroup)[] }
 export interface MTFConfig {
-  context_audit?: {enabled:boolean; mode:'enforce'; allow_countertrend:false; require_structure_alignment:boolean; require_zone_alignment:boolean; require_structure_integrity:boolean; require_trigger_lh_break:boolean; require_stop_beyond_trigger_swing:boolean; require_stop_beyond_arming_zone:boolean; min_stop_atr_trigger:number; min_reference_rr_gross:number; require_positive_reference_reward_net:boolean};
+  progressive_filters?: {enabled:boolean;armed_allow_empty:boolean;trigger_allow_empty:boolean}|null;
+  context_audit?: {enabled:boolean; mode:'enforce'; allow_countertrend:false; require_structure_alignment:boolean; require_zone_alignment:boolean; require_structure_integrity:boolean; require_trigger_lh_break:boolean; require_stop_beyond_trigger_swing:boolean; require_stop_beyond_arming_zone:boolean; require_min_stop_atr?:boolean; require_min_reference_rr?:boolean; min_stop_atr_trigger:number; min_reference_rr_gross:number; require_positive_reference_reward_net:boolean};
   stop_sizing?: {enabled:boolean; target_pct:number; gross_rr:number};
   timeframes?: StageTimeframes | null;
   indicators?: Record<string,IndicatorInstance> | null;
@@ -144,7 +147,7 @@ export interface Preferences { theme: 'dark' | 'light'; timezone: 'America/Sao_P
   show_target?: boolean;
 }
 export interface ConfigSchema { type?: string; $ref?: string; $defs?: Record<string, ConfigSchema>; properties?: Record<string, ConfigSchema>; anyOf?: ConfigSchema[]; items?: ConfigSchema; additionalProperties?: ConfigSchema | boolean; minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number; enum?: unknown[]; required?: string[]; minItems?: number }
-export interface Bootstrap { effective_preset?: MTFConfig | null; effective_config?: MTFConfig|null; conversion_error?:string|null; catalog?: {editor?:{contexts:Record<string,{label:string;kind:string;options?:string[]}>;parameters:Record<string,Record<string,{label:string;type:string;unit:string;exclusiveMinimum:number}>>};indicators:Record<string,{parameters:string[];outputs:string[]}>;timeframes:Timeframe[];context_fields:string[];operators:string[]}; pump_flow_preset?: Record<string, unknown>; config: MTFConfig | null; preset: MTFConfig; presentation_preset: Presentation; watchlists: Watchlist[]; profiles: Profile[]; preferences: Partial<Preferences>; inherited_atr?: { enabled?: boolean; period?: number } | null; config_schema?: ConfigSchema }
+export interface Bootstrap { effective_preset?: MTFConfig | null; effective_config?: MTFConfig|null; conversion_error?:string|null; catalog?: {stage_filters?:Record<"armed"|"trigger",Record<string,string>>;editor?:{contexts:Record<string,{label:string;kind:string;options?:string[]}>;parameters:Record<string,Record<string,{label:string;type:string;unit:string;exclusiveMinimum:number}>>};indicators:Record<string,{parameters:string[];outputs:string[]}>;timeframes:Timeframe[];context_fields:string[];operators:string[]}; pump_flow_preset?: Record<string, unknown>; config: MTFConfig | null; preset: MTFConfig; presentation_preset: Presentation; watchlists: Watchlist[]; profiles: Profile[]; preferences: Partial<Preferences>; inherited_atr?: { enabled?: boolean; period?: number } | null; config_schema?: ConfigSchema }
 export interface HistoryItem { evaluation: Analysis; observed_at: string; shadow: { status: string; pnl_pct?: number | null; pnl_usdt?: number | null; fill?: number; ambiguous?: boolean; reason?: string } | null }
 export interface MTFReport { groups: { timeframe?: Timeframe; pattern: string; config_hash: string; n: number; mean_pct: number; ambiguous: number; sample_sufficient: boolean; confidence_interval: [number,number] | null; fee_per_side_pct: number; slippage_pct: number }[]; confidence_level: number; formula: string; origin: string; method: string }
 export const statusLabels: Record<MTFStatus, string> = { NO_TRADE: 'SEM TRADE', WAIT: 'AGUARDAR', ARMED: 'ARMADO', TRIGGERED: 'GATILHO' };

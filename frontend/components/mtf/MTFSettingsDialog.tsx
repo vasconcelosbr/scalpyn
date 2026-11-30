@@ -11,6 +11,8 @@ import { apiFetch, ApiError } from '@/lib/api';
 import { booleanSelectValue, configValue, schemaAt, settingsDraft, settingsForSave, validateSettings, withConfigValue } from '@/lib/mtfSettings';
 import { patternLabels, type Bootstrap, type MTFConfig } from './types';
 
+import { MTFProgressiveFilters } from './MTFProgressiveFilters';
+
 type Tab = 'indicators' | 'test' | 'flow' | 'armed' | 'trigger' | 'vetoes' | 'shared' | 'advanced';
 type FieldSpec = {path: string; label: string; hint: string; unit?: string; kind?: 'patterns' | 'boolean' | 'btc-timeframe'};
 const field = (path: string, label: string, hint: string, unit?: string): FieldSpec => ({path, label, hint, unit});
@@ -23,6 +25,8 @@ const sections: {tab: Tab; title: string; note?: string; fields: FieldSpec[]}[] 
     {path:'context_audit.require_trigger_lh_break',label:'Exigir rompimento do LH operacional',hint:'Um engolfo deve fechar acima do último topo descendente, quando houver.',kind:'boolean'},
     {path:'context_audit.require_stop_beyond_trigger_swing',label:'Stop além do fundo operacional',hint:'Exige stop abaixo do último fundo confirmado.',kind:'boolean'},
     {path:'context_audit.require_stop_beyond_arming_zone',label:'Stop além da zona de suporte',hint:'Exige stop abaixo da borda inferior da zona que armou o sinal.',kind:'boolean'},
+    {path:'context_audit.require_min_stop_atr',label:'Exigir distância mínima do stop',hint:'Desativar preserva o limiar para reativação gradual.',kind:'boolean'},
+    {path:'context_audit.require_min_reference_rr',label:'Exigir RR bruto mínimo do alvo',hint:'Desativar preserva o limiar para reativação gradual.',kind:'boolean'},
     field('context_audit.min_stop_atr_trigger','Distância mínima do stop','Limiar experimental, sem garantia de resultado.','ATR operacional'),
     field('context_audit.min_reference_rr_gross','RR bruto mínimo do alvo percentual','Usa o alvo de referência configurado em Stop pelo RR bruto.','R:R'),
     {path:'context_audit.require_positive_reference_reward_net',label:'Exigir retorno líquido positivo',hint:'Desconta taxas e slippage do alvo percentual de referência.',kind:'boolean'},
@@ -158,6 +162,7 @@ export function MTFSettingsDialog({config, boot, onClose, onSaved}: {config: MTF
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [selectedIndicator,setSelectedIndicator]=useState('');
+  const [bulkUndo,setBulkUndo]=useState<MTFConfig|null>(null);
   const [review,setReview]=useState<MTFConfig|null>(null);
   const baseline=useRef(settingsDraft(config,boot));
   const editIndicator=(id:string)=>{setSelectedIndicator(id);setTab('indicators');};
@@ -237,6 +242,7 @@ export function MTFSettingsDialog({config, boot, onClose, onSaved}: {config: MTF
         {tab==='shared' && draft.schema_version==='mtf_chart_v3' && <section className="mtf-settings-section"><h3>Estrutura e formação das zonas</h3><div className="mtf-settings-grid">{renderField(field('structure_ema_period','EMA de referência estrutural','Referência visual da estrutura; não substitui as condições de direção.','candles'))}<div className="mtf-setting"><label>Algoritmo de zonas<select disabled={saving} value={String(draft.zone_algorithm)} onChange={e=>update('zone_algorithm',e.target.value)}><option value="mtf_chart_v1">Histórico disponível</option><option value="mtf_chart_v2">Janela explícita por timeframe</option></select></label></div></div><p>Ao escolher janela explícita, preencha as janelas na aba ARMADO antes de salvar.</p></section>}
         {tab==='shared' && <div className="mtf-settings-note">Os filtros de direção e Bitcoin e a validade dos dados ficam em Vetos. A análise continua usando candles fechados. Os campos compartilhados têm efeito nas duas etapas.</div>}
         {tab==='advanced' && <>
+          {draft.schema_version==='mtf_chart_v3' && boot.catalog?.stage_filters && <MTFProgressiveFilters config={draft} fields={boot.catalog.stage_filters} disabled={saving} onChange={replaceDraft} undo={bulkUndo} onUndoChange={setBulkUndo}/>}
           <section className="mtf-settings-section"><h3>Watchlists</h3><div className="mtf-setting"><label htmlFor="mtf-default-watchlist">Watchlist inicial</label><select id="mtf-default-watchlist" value={draft.default_watchlist} disabled={saving} onChange={e=>update('default_watchlist',e.target.value)}>{boot.watchlists.map(w=><option value={w.id} key={w.id}>{w.name}</option>)}</select></div><fieldset className="mtf-pattern-options"><legend>Monitoradas pelo observador</legend>{boot.watchlists.map(w=><label key={w.id}><input type="checkbox" disabled={saving} checked={draft.monitored_watchlists.includes(w.id)} onChange={e=>update('monitored_watchlists',e.target.checked?[...draft.monitored_watchlists,w.id]:draft.monitored_watchlists.filter(id=>id!==w.id))}/>{w.name}</label>)}</fieldset></section>
           <details className="mtf-settings-section"><summary>Apresentação e atualização</summary><div className="mtf-settings-grid">{Object.keys(draft.candle_limits).map(tf=>renderField(field(`presentation.visible_candles.${tf}`,`Candles visíveis ${tf.toUpperCase()}`,'Enquadramento inicial.','candles')))}{visualFields.filter(f=>!f.path.startsWith('presentation.visible_candles.')).map(renderField)}<div className="mtf-setting"><label htmlFor="mtf-default-indicators">Indicadores visuais iniciais</label><input id="mtf-default-indicators" disabled={saving} value={draft.presentation?.default_indicators.join(', ')??''} onChange={e=>update('presentation.default_indicators',e.target.value.split(',').map(s=>s.trim()).filter(Boolean))}/><small>Nomes separados por vírgula. A seleção pessoal de indicadores tem prioridade.</small></div></div></details>
           <button className="mtf-settings-json" type="button" onClick={()=>{setJsonText(JSON.stringify(draft,null,2));setJsonOpen(true);}}>Editar JSON avançado</button>

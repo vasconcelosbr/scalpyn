@@ -70,10 +70,33 @@ def capture(key):
     return _run_async(run())
 
 
-async def dispatch_pending(db):
+async def schedule_config_refresh(db, uid, cfg):
+    """Durable, user-scoped refresh; caller commits with the configuration change."""
+    from ..services import mtf_history as history
+    from ..services.mtf_chart_engine import TF_SECONDS
+    if not cfg.enabled or 'l3-consolidated' not in cfg.monitored_watchlists:
+        return []
+    now = int(datetime.now(timezone.utc).timestamp())
+    interval = min(TF_SECONDS[tf] for tf in cfg.active_timeframes())
+    scheduled = datetime.fromtimestamp(now-now%interval, timezone.utc)
+    config_hash = history.canonical_hash(cfg.engine_dump())
+    keys = []
+    for item in await history.history_members(db, uid, 'l3-consolidated'):
+        member = {**item, '_mtf_refresh_config_hash': config_hash}
+        key = history.canonical_hash(dict(user=str(uid), watchlist='l3-consolidated', symbol=item['symbol'],
+            profile=str(item.get('profile_id')), scheduled_at=scheduled.isoformat(), config_hash=config_hash))
+        await db.execute(text('''INSERT INTO mtf_history_capture_jobs(identity,user_id,watchlist_id,member,scheduled_at)
+            VALUES(:key,:uid,'l3-consolidated',CAST(:member AS jsonb),:scheduled) ON CONFLICT DO NOTHING'''),
+            dict(key=key, uid=uid, member=history.serial(member), scheduled=scheduled))
+        keys.append(key)
+    return keys
+
+
+async def dispatch_pending(db, keys=None):
     rows = (await db.execute(text("""SELECT identity FROM mtf_history_capture_jobs WHERE status='PENDING'
+        AND (:all_jobs OR identity=ANY(CAST(:keys AS text[])))
         AND (dispatched_at IS NULL OR dispatched_at<now()-interval '10 minutes')
-        ORDER BY scheduled_at FOR UPDATE SKIP LOCKED"""))).scalars().all()
+        ORDER BY scheduled_at FOR UPDATE SKIP LOCKED"""), {'all_jobs': keys is None, 'keys': keys or []})).scalars().all()
     for key in rows:
         await db.execute(text('UPDATE mtf_history_capture_jobs SET dispatched_at=now() WHERE identity=:key'),{'key':key})
     # Release the claimed rows before a fast consumer can attempt SKIP LOCKED.

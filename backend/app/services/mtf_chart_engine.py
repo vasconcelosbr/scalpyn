@@ -208,6 +208,10 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
     if profile_score is not None:
         from copy import deepcopy
         result['score'] = deepcopy(profile_score)
+    from .mtf_progressive_filters import active as progressive_active, finalize_metadata, valid_plan
+    progressive = progressive_active(cfg)
+    trigger_vetoes = [] if progressive else result["vetoes"]
+    if progressive: result["trigger_blockers"] = trigger_vetoes
     vetoes = result["vetoes"]
     closed_5m = frames.get(trigger_tf, {}).get("candles", [])
     if closed_5m:
@@ -227,6 +231,11 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
             result['risk_audit'] = {'version': 'mtf_context_risk_v1', 'status': 'BLOCK', 'checks': [],
                                     'reasons': list(vetoes), 'confirmed_at': as_of, 'preview': preview_at is not None}
         explain_diagnostics(result, frames, cfg, as_of, preview=preview_at is not None)
+        if progressive:
+            result["status"] = "WAIT"
+            result["stage_pending"] = "Aguardando dados"
+            result["trigger_diagnostics"]["status"] = "WAIT"
+            finalize_metadata(result, cfg)
         return result
     f4, f1, f5 = (frames[tf] for tf in (structure_tf, zone_tf, trigger_tf))
     c = f5["candles"][-1]
@@ -296,8 +305,12 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
             row['rule_tree'] = trace
             if points is not None: row.update(points=points if state=='PASS' else 0, maximum_points=points)
             group_checks.append(row)
-            if state == 'UNAVAILABLE': vetoes.append('RULE_DATA_UNAVAILABLE:'+checks[0]['id'])
-            return state == 'PASS'
+            destination = trigger_vetoes if progressive and key == 'GATILHO' else vetoes
+            if state == 'UNAVAILABLE': destination.append('RULE_DATA_UNAVAILABLE:'+checks[0]['id'])
+            allow_empty = progressive and key in ('ARMADO', 'GATILHO') and getattr(cfg.progressive_filters, ('armed' if key == 'ARMADO' else 'trigger')+'_allow_empty')
+            if state == 'DISABLED' and allow_empty:
+                row['note'] = 'Etapa sem condições ativas autorizada explicitamente; não representa confirmação de indicador.'
+            return state == 'PASS' or (state == 'DISABLED' and allow_empty)
         armed = run(cfg.rules.armed, 'required', 'ARMADO')
         confirmed = run(cfg.rules.trigger, 'required', 'GATILHO')
         for index, root in enumerate(cfg.rules.vetoes):
@@ -319,11 +332,11 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
         targets = targets or sorted({p["price"] for p in f1["pivots"] if p["kind"] == "H" and p["price"] > entry})
         plan_inputs = dict(stop=stop, stop_distance=entry-stop, target_count=len(targets))
         if stop <= 0 or stop >= entry:
-            vetoes.append("INVALID_PLAN")
+            trigger_vetoes.append("INVALID_PLAN")
         elif cfg.veto_filters.stop_distance and entry-stop > cfg.max_stop_atr*f5["atr"]:
-            vetoes.append("STOP_TOO_WIDE")
+            trigger_vetoes.append("STOP_TOO_WIDE")
         if len(targets) < 2:
-            vetoes.append("STRUCTURAL_TARGETS_UNAVAILABLE")
+            trigger_vetoes.append("STRUCTURAL_TARGETS_UNAVAILABLE")
         else:
             fee = cfg.fee_per_side_pct / 100
             slip = cfg.slippage_pct / 100
@@ -333,9 +346,9 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
             reward = targets[0]*(1-slip)*(1-fee)-cost_entry
             rr = reward/loss if loss > 0 else None
             if rr is None:
-                vetoes.append("INVALID_PLAN")
+                trigger_vetoes.append("INVALID_PLAN")
             elif cfg.veto_filters.risk_reward and rr < cfg.min_rr_net:
-                vetoes.append("RR_BELOW_MIN")
+                trigger_vetoes.append("RR_BELOW_MIN")
             qty = min(cfg.capital_usdt/cost_entry, cfg.capital_usdt*cfg.risk_per_trade_pct/100/loss) if loss > 0 else None
             result["plan"] = {"side": "LONG", "entry_type": "MARKET_ON_CLOSE", "entry": entry,
                 "stop": stop, "tp1": targets[0], "tp2": targets[1], "rr_net": rr,
@@ -367,6 +380,14 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
         if not profile_score.get('available'):
             vetoes.append('PROFILE_SCORE_UNAVAILABLE')
     result["status"] = "NO_TRADE" if vetoes else "TRIGGERED" if armed and confirmed and result["plan"] and score_passed else "ARMED" if armed else "WAIT"
+    if progressive:
+        if result['plan'] and not valid_plan(result['plan']):
+            trigger_vetoes.append('INVALID_PLAN')
+            result['plan'] = None
+        result['status'] = ('WAIT' if any(v in ('SPREAD_UNAVAILABLE', 'BTC_CONTEXT_UNAVAILABLE', 'PROFILE_SCORE_UNAVAILABLE') or v.startswith('RULE_DATA_UNAVAILABLE') for v in vetoes)
+                            else 'NO_TRADE' if vetoes else 'WAIT' if not score_passed or not armed
+                            else 'TRIGGERED' if confirmed and valid_plan(result['plan']) and not trigger_vetoes else 'ARMED')
+        if result['status'] == 'WAIT' and vetoes: result['stage_pending'] = 'Aguardando dados'
     result["explanation"] = [
         f"Estrutura do {structure_tf.upper()}: {dict(UP='alta', DOWN='baixa', RANGE='lateral')[direction]}; pivôs confirmados: {', '.join(result['context_4h']['last_pivots']) or 'indisponíveis'}.",
         f"Preço próximo do suporte do {zone_tf.upper()}." if near else f"Aguardando aproximação de uma zona confirmada do {zone_tf.upper()}.",
@@ -386,6 +407,9 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
         result['explanation'].insert(0, 'Regras JSON: ARMADO '+str(armed)+'; GATILHO '+str(confirmed)+'.')
     from .mtf_risk_audit import finalize
     finalize(result, frames, cfg, as_of, preview=preview_at is not None)
+    finalize_metadata(result, cfg)
+    if progressive:
+        result['explanation'].insert(0, result.get('stage_label') or result.get('stage_pending') or 'Filtragem gradual: somente exigências ativas restringem cada etapa.')
     explain_diagnostics(result, frames, cfg, as_of, preview=preview_at is not None)
     return result
 
