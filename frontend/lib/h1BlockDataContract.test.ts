@@ -21,3 +21,10 @@ test("missing, incompatible, unclosed and expired inputs have different diagnose
   assert.ok(labels.every(label => label && !label.includes("aguardando coleta")));
   assert.match(inputReasonLabel("indicator_identity_mismatch"), /incompatíveis/);
 });
+
+
+test("DI period mismatch is incompatible configuration, not missing market data", () => {
+  const result = classifySkip({status: "SKIPPED", reason: "DATA_UNAVAILABLE,PERIOD_MISMATCH"});
+  assert.equal(result?.label, "CONFIGURAÇÃO INCOMPATÍVEL");
+  assert.match(result?.currentText || "", /Período da regra/);
+});

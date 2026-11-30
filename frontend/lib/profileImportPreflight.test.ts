@@ -67,3 +67,13 @@ test("update mode never submits a partial batch", () => {
   assert.deepEqual(profilesEligibleForSubmission(batch, true), []);
   assert.deepEqual(profilesEligibleForSubmission(batch, false), [batch[0]]);
 });
+
+
+test("DI imports require explicit period and timeframe", () => {
+  const p = base();
+  const c: Record<string, any> = {indicator:"di_trend", type:"boolean", operator:"is_true", value:true};
+  p.block_rules.blocks = [{logic:"OR", conditions:[c]}];
+  assert.ok(validateProfileImport(p,0,true).issues.some(x => x.code === "INDICATOR_PERIOD_REQUIRED"));
+  c.period=17;c.timeframe="5m";
+  assert.deepEqual(validateProfileImport(p,0,true).issues, []);
+});

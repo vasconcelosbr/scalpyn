@@ -4,6 +4,7 @@ import { STRATEGY_PROFILE_INDICATOR_MAP } from "./indicatorCatalog";
 
 import {
   isProfileComparisonCondition,
+  withProfileCalculationIdentities,
   normalizeProfileRuleCondition,
   prepareProfileBlockRuleIdentities,
   prepareProfileEntryTriggerIdentities,
@@ -1027,4 +1028,27 @@ test("reproduces the live L3_HIGH_VOLUME_PUMP_CHASE_V1 production fix with the r
       assert.equal(condition.max_age_seconds, 717);
     }
   }
+});
+
+
+test("di_trend inherits configured ADX period and preserves true/false and block logic on reopen", () => {
+  const policies = withProfileCalculationIdentities(SOURCE_POLICIES, { adx: { period: 17 } });
+  for (const wanted of [true, false]) {
+    const condition = { id: "di", type: "boolean", indicator: "di_trend", source: "ohlcv", timeframe: "5m", operator: wanted ? "is_true" : "is_false", value: wanted };
+    const current = { default_timeframe: "5m", block_rules: { blocks: [{ id: "b", logic: "OR", conditions: [condition] }] } };
+    const result = prepareProfileBlockRuleIdentities(current, policies, current);
+    assert.deepEqual(result.issues, []);
+    const saved = serializeProfileEditorConfig(result.config);
+    const reopened = normalizeProfileRuleCondition(saved.block_rules.blocks[0].conditions[0]);
+    assert.equal(reopened.period, 17);
+    assert.equal(reopened.timeframe, "5m");
+    assert.equal(reopened.value, wanted);
+    assert.equal(reopened.operator, condition.operator);
+    assert.equal(saved.block_rules.blocks[0].logic, "OR");
+    assert.equal((condition as Record<string, any>).period, undefined);
+  }
+  const invalid = { default_timeframe: "5m", block_rules: { blocks: [{conditions: [{indicator: "di_trend", type: "boolean", operator: "is_true", value: true, period: 9}]}]}};
+  assert.ok(prepareProfileBlockRuleIdentities(invalid, policies).issues.some(x => x.endsWith("period_incompatible_with_adx")));
+  delete (invalid.block_rules.blocks[0].conditions[0] as Record<string, any>).period;
+  assert.ok(prepareProfileBlockRuleIdentities(invalid, withProfileCalculationIdentities(SOURCE_POLICIES, {})).issues.some(x => x.endsWith("period")));
 });

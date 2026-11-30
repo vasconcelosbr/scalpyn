@@ -7,6 +7,45 @@
   },
   "required_features": [
     {
+      "id": "profile-di-trend-period-identity",
+      "description": "DI trend keeps ADX period and candle timeframe through UI save; missing period is rejected, boolean blocking semantics unchanged.",
+      "files": [
+        {
+          "path": "backend/app/services/profile_indicator_contract.py",
+          "contains_all": [
+            "DI_TREND_PERIOD_IDENTITY",
+            "validate_di_trend_identity"
+          ]
+        },
+        {
+          "path": "backend/app/services/profile_config_validation.py",
+          "contains_all": [
+            "DI_TREND_IDENTITY_INVALID"
+          ]
+        },
+        {
+          "path": "frontend/lib/profileConditionState.ts",
+          "contains_all": [
+            "identities.di_trend",
+            "period_incompatible_with_adx"
+          ]
+        },
+        {
+          "path": "backend/tests/test_profile_block_timeframes.py",
+          "contains_all": [
+            "test_di_trend_save_rejects_missing_or_invalid_period",
+            "test_di_trend_exact_period_boolean_block_and_no_rule_changes"
+          ]
+        },
+        {
+          "path": "frontend/lib/profileConditionState.test.ts",
+          "contains_all": [
+            "di_trend inherits configured ADX period"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mtf-progressive-stage-filters",
       "description": "Explicit bulk disable preserves parameters, stage-local reactivation, approved M5 universe and independent Shadow plan validation; no live order authority.",
       "files": [

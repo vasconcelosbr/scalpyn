@@ -75,6 +75,10 @@ def validate_profile_config(
         "conditions": entry_triggers.get("conditions", []),
     }
     _canonicalize_rsi_periods(validated)
+    from .profile_indicator_contract import validate_di_trend_identity
+    di_errors = validate_di_trend_identity(validated)
+    if di_errors:
+        raise ValueError("DI_TREND_IDENTITY_INVALID:" + json.dumps(di_errors, sort_keys=True))
 
     if require_feature_identity:
         from .l3_authorization_contract_v3 import validate_profile_contract

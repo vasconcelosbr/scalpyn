@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   BREAKOUT_REFERENCE_WINDOWS,
   PROFILE_PERIOD_DEFAULTS,
+  STRATEGY_PROFILE_INDICATOR_MAP,
   indicatorOptionsForSection,
   optionsWithUnsupportedIndicator,
   type StrategyProfileSection,
@@ -508,7 +509,7 @@ export function ConditionBuilder({
                 }} data-testid={`condition-validity-${index}`} />
             </label>}
 
-            {temporal.showPeriod && PROFILE_PERIOD_DEFAULTS[primaryIndicator] !== undefined && (
+            {temporal.showPeriod && (PROFILE_PERIOD_DEFAULTS[primaryIndicator] !== undefined || STRATEGY_PROFILE_INDICATOR_MAP.get(primaryIndicator)?.requiresPeriod) && (
               <input
                 className="input w-20 text-[11px] font-mono"
                 type="number"
@@ -518,8 +519,8 @@ export function ConditionBuilder({
                   const value = parseInt(event.target.value, 10);
                   updateCondition(index, { period: Number.isNaN(value) ? undefined : value });
                 }}
-                placeholder={`P:${PROFILE_PERIOD_DEFAULTS[primaryIndicator]}`}
-                title={`Period (default: ${PROFILE_PERIOD_DEFAULTS[primaryIndicator]})`}
+                placeholder={PROFILE_PERIOD_DEFAULTS[primaryIndicator] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[primaryIndicator]}`}
+                title={PROFILE_PERIOD_DEFAULTS[primaryIndicator] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[primaryIndicator]})`}
                 data-testid={`condition-period-${index}`}
               />
             )}

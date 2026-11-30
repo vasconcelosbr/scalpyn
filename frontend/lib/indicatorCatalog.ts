@@ -9,6 +9,7 @@ export interface IndicatorCatalogEntry {
   category: IndicatorCategory;
   sections: readonly StrategyProfileSection[];
   defaultPeriod?: number;
+  requiresPeriod?: boolean;
   fixedPeriod?: number;
   defaultParameters?: Record<string, number>;
   /** The producer embeds its calculation period in the name, with no period/parameters metadata. */
@@ -100,7 +101,7 @@ export const STRATEGY_PROFILE_INDICATORS: readonly IndicatorCatalogEntry[] = [
   entry("higher_highs_5", "Higher Highs 5", "boolean", "trend", { sections: BLOCK_ONLY }),
   entry("di_plus", "DI+", "number", "trend", { defaultPeriod: 14 }),
   entry("di_minus", "DI-", "number", "trend", { defaultPeriod: 14 }),
-  entry("di_trend", "DI+ > DI- (Alta)", "boolean", "trend", { noTimeframe: true }),
+  entry("di_trend", "DI+ > DI- (Alta)", "boolean", "trend", { requiresPeriod: true }),
   entry("atr", "ATR", "number", "trend", { defaultPeriod: 14 }),
   entry("atr_pct", "ATR % (atr_pct)", "number", "trend", { defaultPeriod: 14, unit: "percent" }),
   entry("atr_percent", "ATR %", "number", "trend", { defaultPeriod: 14, unit: "percent" }),
