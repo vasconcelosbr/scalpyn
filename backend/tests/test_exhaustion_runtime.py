@@ -50,13 +50,17 @@ def test_configured_index_reaches_existing_block_and_frozen_watchlist_snapshot()
     cfg=custom()
     contract=evaluate_exhaustion(cfg,candles={},resolve=lambda _:{'value':65,'source_timestamp':NOW.isoformat()},evaluated_at=NOW)
     asset=install_exhaustion({'symbol':'TEST_USDT','indicators':{}},contract,'alice')
-    condition=dict(indicator='entry_exhaustion_score',type='threshold',operator='>=',value=60,source='ohlcv',timeframe='5m',period=None,max_age_seconds=360)
+    condition=dict(indicator='entry_exhaustion_score',type='threshold',operator='>=',value=60,source='ohlcv',timeframe='5m',period=None,max_age_seconds=360,source_provider='gate.io',provider_policy_id='spot_gate_closed_ohlcv_v1',candle_policy='CLOSED_ONLY')
     profile={'block_rules':{'blocks':[{'id':'exhaustion','name':'Exhaustion','logic':'AND','conditions':[condition]}]}}
     assert BlockEngine(profile['block_rules']).evaluate(asset)['blocked']
     passed,rejected=evaluate_rejections([asset],profile_config=profile,stage='L2',profile_id='profile')
     assert not passed and rejected
     assert rejected[0]['analysis_snapshot']['entry_exhaustion']['score']==80
     assert rejected[0]['analysis_snapshot']['current_values']['entry_exhaustion_score']==80
+    from app.services.l3_authorization_contract_v3 import build_authorization_contract
+    final=build_authorization_contract(asset=asset,profile_config=profile,legacy_decision='BLOCK',evaluated_at=NOW,
+        profile_id='fixture',profile_name='fixture',profile_version=NOW)
+    assert final['block_rules_audit']['blocked'] is True
 
 
 @pytest.mark.asyncio
