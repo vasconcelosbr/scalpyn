@@ -8,7 +8,7 @@
   "required_features": [
     {
       "id": "mtf-progressive-stage-filters",
-      "description": "Explicit bulk disable preserves parameters, stage-local reactivation, approved M5 universe and valid-data/plan gates; no live order authority.",
+      "description": "Explicit bulk disable preserves parameters, stage-local reactivation, approved M5 universe and independent Shadow plan validation; no live order authority.",
       "files": [
         {
           "path": "backend/app/services/mtf_progressive_filters.py",
@@ -30,7 +30,7 @@
         {
           "path": "backend/app/services/shadow_approved_source.py",
           "contains_all": [
-            "simulation_ready",
+            "SHADOW_STAGE_ADMISSION",
             "progressive_config_snapshot",
             "MTF_CONFIG_SNAPSHOT_CHANGED"
           ]
@@ -55,7 +55,8 @@
           "contains_all": [
             "test_both_stages_no_pattern_and_individual_reactivation",
             "test_technical_requirements_cannot_be_disabled",
-            "test_shadow_freezes_exact_observation_config_and_refuses_mismatch"
+            "test_shadow_freezes_exact_observation_config_and_refuses_mismatch",
+            "test_shadow_admits_both_stages_without_mtf_plan_or_publication"
           ]
         }
       ]

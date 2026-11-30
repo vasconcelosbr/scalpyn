@@ -82,6 +82,8 @@ def reading(item, row, *, now, cfg, profile_hashes, indicator_identity):
         result['signal_contract'] = contract
         result['risk_audit'] = analysis.get('risk_audit')
         if analysis.get('progressive_filters', {}).get('enabled'):
+            # Compatibility: readiness of the MTF plan/publication, not permission
+            # for Shadow, which admits both current ARMED and TRIGGERED stages.
             result.update(progressive_filters=analysis['progressive_filters'],
                           stage_label=analysis.get('stage_label'), stage_pending=analysis.get('stage_pending'),
                           trigger_blockers=analysis.get('trigger_blockers', []),

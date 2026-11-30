@@ -10,7 +10,7 @@ export function MTFProgressiveFilters({config, fields, disabled, onChange, undo,
   return <section className="mtf-settings-section" aria-label="Desativação em lote">
     <h3>Ajuste gradual de ARMADO e GATILHO</h3>
     <p>Desative as exigências estratégicas da etapa e reative cada condição no editor visual. Parâmetros e grupos E/OU são preservados. As alterações só serão aplicadas após validar, revisar e salvar.</p>
-    <p>Universo do Consolidado: aprovados no M5. Sem filtros de ARMADO, podem ficar armados; sem filtros de GATILHO, armados podem avançar para gatilho. Dados válidos, score aprovado no perfil e plano válido continuam obrigatórios. Afeta o gráfico, o Consolidado e novas simulações Shadow; não autoriza ordens reais.</p>
+    <p>Universo do Consolidado: aprovados no M5. Sem filtros de ARMADO, podem ficar armados; sem filtros de GATILHO, armados podem avançar para gatilho. Dados válidos e score aprovado no perfil continuam obrigatórios. O Shadow valida sua própria cotação, indicadores e plano de saída. Afeta o gráfico, o Consolidado e novas simulações Shadow; não autoriza ordens reais.</p>
     <div className="mtf-settings-grid">{(['armed','trigger'] as const).map(stage=>{
       const title=stage==='armed'?'ARMADO':'GATILHO';
       const summary=stageSummary(config,stage,fields);
@@ -25,6 +25,6 @@ export function MTFProgressiveFilters({config, fields, disabled, onChange, undo,
       </div>;
     })}</div>
     {undo&&<button type="button" className="mtf-settings-json" disabled={disabled} onClick={()=>{onChange(undo);onUndoChange(null);}}>Desfazer última desativação e restaurar o rascunho anterior</button>}
-    {config.progressive_filters?.enabled&&<p role="status">Ajuste gradual configurado. Reativar uma condição volta a restringir sua etapa. Sem dados: aguardando dados. Armado sem plano válido: aguardando plano, sem nova simulação.</p>}
+    {config.progressive_filters?.enabled&&<p role="status">Ajuste gradual configurado. Reativar uma condição volta a restringir sua etapa. Sem dados: aguardando dados. Armado sem plano MTF: Plano MTF pendente. ARMADO e GATILHO seguem o fluxo normal do Shadow, sujeito às suas próprias validações e à ausência de operação já aberta.</p>}
   </section>;
 }

@@ -68,8 +68,11 @@ devem considerar `as_of`, observação de origem e sua validade: o mercado muda.
 O enriquecimento ocorre fora do carregador básico usado pela captura de histórico.
 O observador MTF continua usando `load_l3_internal_candidates`, com o contrato
 interno anterior, sem consumir a lista externa filtrada. Autorização e admissão
-Shadow respeitam os contratos próprios. No modo gradual, nova simulação exige
-`simulation_ready` e contrato de publicação vigente. Configuração integral do MTF
+Shadow respeitam os contratos próprios. ARMADO e GATILHO, inclusive no modo
+gradual, alcançam a captura normal sem depender de plano MTF, `simulation_ready`
+ou contrato de publicação exclusivo de GATILHO. `simulation_ready` permanece
+como metadado de compatibilidade do plano MTF, nunca como autorização Shadow.
+A captura exige sua própria cotação, indicadores e plano de saída válidos. Configuração integral do MTF
 é copiada da observação original, com verificação do hash, para o snapshot da
 simulação. Configuração ausente ou incompatível impede a captura. Posições já
 abertas e histórico não são alterados.

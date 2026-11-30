@@ -55,7 +55,7 @@ def test_bulk_armed_does_not_require_trigger_data_and_preserves_score():
     result = run(raw, frames)
     assert result['status'] == 'ARMED'
     assert result['stage_label'] == 'Armado sem filtros estratégicos'
-    assert result['stage_pending'] == 'Aguardando plano'
+    assert result['stage_pending'] == 'Plano MTF pendente'
     assert result['score']['total'] == 62
     assert result['simulation_ready'] is False
     assert result['operational_effect'] is False
@@ -98,7 +98,7 @@ def test_technical_requirements_cannot_be_disabled(problem):
     result = evaluate('ALT_USDT', frames, MTFChartConfig.model_validate(raw), 28800, .01, 'DOWN', profile_score=score)
     assert result['status'] in ('WAIT','ARMED')
     assert not result['simulation_ready']
-    if problem in ('targets','invalid_stop'): assert result['stage_pending'] == 'Aguardando plano'
+    if problem in ('targets','invalid_stop'): assert result['stage_pending'] == 'Plano MTF pendente'
 
 
 def test_missing_active_trigger_operand_keeps_armed():
@@ -118,11 +118,11 @@ def test_all_disabled_requires_explicit_stage_permission():
         MTFChartConfig.model_validate(raw)
 
 
-def test_shadow_admits_only_ready_progressive_signals_without_affecting_legacy():
-    items = [dict(symbol=str(i), mtf=dict(status=status, progressive_filters={'enabled':new}, simulation_ready=ready))
+def test_shadow_admits_both_stages_without_mtf_plan_or_publication():
+    items = [dict(symbol=str(i), mtf=dict(status=status, progressive_filters={'enabled':new}, simulation_ready=ready, plan=None, signal_contract={'eligible': False}))
         for i,(status,new,ready) in enumerate([('ARMED',False,False),('TRIGGERED',True,True),
             ('ARMED',True,False),('TRIGGERED',True,False),('WAIT',True,True)])]
-    assert [i['symbol'] for i in eligible_signal_items({'items':items})] == ['0','1']
+    assert [i['symbol'] for i in eligible_signal_items({'items':items})] == ['0','1','2','3']
 
 
 @pytest.mark.asyncio
