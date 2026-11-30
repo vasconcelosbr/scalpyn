@@ -90,6 +90,24 @@ def test_request_is_atomic_with_observation_and_keeps_original_deadline(store):
         assert db.scalar(sa.text('SELECT count(*) FROM mtf_history_observations')) == 0
 
 
+def test_new_approval_during_quote_must_still_have_valid_contract(store, market, monkeypatch):
+    uid,item,oid = setup(store, monkeypatch)
+    with store() as db:
+        original=db.get(DecisionLog,123)
+        metrics=deepcopy(original.metrics)
+        metrics['l3_gate_v2']['execution_contract']['status']='MISMATCH'
+        db.add(DecisionLog(id=124,user_id=uid,symbol=original.symbol,profile_id=original.profile_id,
+            profile_version=original.profile_version,created_at=original.created_at,metrics=metrics))
+        db.commit()
+    analysis={'score':{'decision_id':'123'}}
+    monkeypatch.setattr(source,'current_observation',AsyncMock(side_effect=[
+        (item,analysis),({**item,'decision_id':124},analysis)]))
+    assert run(store,oid) == 'PENDING'
+    with store() as db:
+        assert db.scalar(sa.text('SELECT reason FROM shadow_observation_jobs')) == 'PROFILE_CONTRACT_UNAVAILABLE'
+        assert db.scalar(sa.select(sa.func.count()).select_from(ShadowTrade)) == 0
+
+
 @pytest.mark.parametrize('error,reason,terminal', [
     (EntryQuoteUnavailable('ENTRY_QUOTE_BOOK_UNAVAILABLE'),'ENTRY_QUOTE_BOOK_UNAVAILABLE',False),
     (EntryCapturePending('INDICATOR_EXPIRED:atr_pct'),'INDICATOR_EXPIRED:atr_pct',False),
