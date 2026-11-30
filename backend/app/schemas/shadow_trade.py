@@ -148,6 +148,7 @@ class ShadowTradeDetail(ShadowTradeRead):
     # quando este é flat — quando o marcador ``_capture_failed`` está
     # presente, o frontend usa ``exit_snapshotEmptyMessage`` para
     # renderizar a razão.
+    entry_capture: Optional[Dict[str, Any]] = None
     entry_metrics: Optional[Dict[str, Any]] = None
     exit_metrics: Optional[Dict[str, Any]] = None
 

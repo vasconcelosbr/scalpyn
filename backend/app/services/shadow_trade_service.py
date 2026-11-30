@@ -1754,7 +1754,7 @@ async def _create_from_decision(
     _entry_risk_pending = pending_entry_risk_payload(_source_snapshot)
     capture_features = _build_features_snapshot(decision)
     projection_meta = None
-    if normalized_source == "L3":
+    if normalized_source in ("L3", SHADOW_SOURCE_L3_CONSOLIDATED):
         from app.ml.l3_integrity import project_capture
         capture_features, projection_meta = project_capture(capture_features, _source_snapshot, user_config)
     native_capture = capture_native_snapshot(
@@ -1765,6 +1765,12 @@ async def _create_from_decision(
     )
     features_snap = native_capture.snapshot
     feature_errors = list(native_capture.errors)
+    if normalized_source == SHADOW_SOURCE_L3_CONSOLIDATED:
+        from .shadow_entry_capture import EntryCapturePending, validate_indicator_evidence
+        if not _source_snapshot or feature_errors:
+            raise EntryCapturePending(*(feature_errors or ["ENTRY_INDICATORS_EMPTY"]))
+        validate_indicator_evidence(_source_snapshot, capture_features,
+            decision_at=decision.created_at, now=datetime.now(timezone.utc))
 
     config_snap = _build_economic_config_snapshot(
         tp_pct=tp_pct,
@@ -1856,6 +1862,11 @@ async def _create_from_decision(
     if projection_meta is not None:
         config_snap["ml_capture_projection"] = projection_meta
 
+    if normalized_source == SHADOW_SOURCE_L3_CONSOLIDATED:
+        from .shadow_entry_capture import freeze_entry_capture
+        config_snap["entry_capture"] = freeze_entry_capture(decision,
+            observation_id=mtf_observation_id, entry_at=entry_ts, captured_at=native_capture.captured_at)
+
     # Merge caller-provided metadata (e.g. l3_decision, l3_score, l3_reasons for
     # L3_REJECTED / L3_SIMULATED) into config_snapshot so outcomes can be correlated
     # with gate labels after closure.
@@ -1873,7 +1884,10 @@ async def _create_from_decision(
     _lin_score_engine_version_id = (
         getattr(lineage, "score_engine_version_id", None) if lineage else None
     )
-    _lin_profile_config_hash = None
+    _lin_profile_config_hash = (
+        ((_l3_gate_v2 or {}).get("execution_contract") or {}).get("version_config_hash")
+        if normalized_source == SHADOW_SOURCE_L3_CONSOLIDATED else None
+    )
     _lin_score_engine_config_hash = (
         getattr(lineage, "score_engine_config_hash", None) if lineage else None
     )
@@ -1946,8 +1960,14 @@ async def _create_from_decision(
 
     if normalized_source == SHADOW_SOURCE_L3_CONSOLIDATED:
         from .shadow_approved_source import current_observation
-        await current_observation(db, user_id=decision.user_id, symbol=decision.symbol,
+        current, _ = await current_observation(db, user_id=decision.user_id, symbol=decision.symbol,
             observation_id=mtf_observation_id)
+        if (str(current.get("decision_id")) != str(decision.metrics.get("shadow_reference_decision_id"))
+                or str(current.get("profile_id")) != str(_lin_profile_id)
+                or str(current.get("watchlist_id")) != str(lineage.watchlist_id)):
+            raise EntryCapturePending("REFERENCE_CHANGED_DURING_CAPTURE")
+        validate_indicator_evidence(_source_snapshot, capture_features,
+            decision_at=decision.created_at, now=datetime.now(timezone.utc))
     if _entry_quote is not None:
         from .shadow_entry_quote import require_current_quote
         require_current_quote(

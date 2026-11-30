@@ -7,6 +7,16 @@
   },
   "required_features": [
     {
+      "id": "shadow-consolidated-entry-capture",
+      "description": "New consolidated Shadows freeze exact reference indicators and wait on invalid evidence without rewriting history.",
+      "files": [
+        {"path":"backend/app/services/shadow_entry_capture.py","contains_all":["shadow_entry_capture_v1", "class EntryCapturePending", "def validate_reference", "def validate_indicator_evidence", "def freeze_entry_capture"]},
+        {"path":"backend/app/services/shadow_approved_source.py","contains_all":["validate_reference(reference", "SHADOW_CONSOLIDATED_DATA_PENDING", "reference.created_at"]},
+        {"path":"backend/app/services/shadow_trade_service.py","contains_all":["config_snap[\"entry_capture\"] = freeze_entry_capture", "REFERENCE_CHANGED_DURING_CAPTURE", "normalized_source != SHADOW_SOURCE_L3_CONSOLIDATED"]},
+        {"path":"backend/tests/test_shadow_consolidated_armed.py","contains_all":["test_invalid_entry_waits_without_consuming_observation_then_recovers", "test_reference_change_during_quote_waits", "test_legacy_empty_capture_is_reported_not_reconstructed"]}
+      ]
+    },
+    {
       "id": "mtf-canonical-profile-score",
       "description": "One persisted profile score for Watchlist and MTF; vetoes preserve score, frozen history preserves legacy semantics.",
       "files": [

@@ -4,8 +4,10 @@ from datetime import datetime, timezone
 import logging
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
+from ..models.backoffice import DecisionLog
+from .shadow_entry_capture import EntryCapturePending, validate_reference
 from ..models.config_profile import ConfigProfile
 from ..models.profile import Profile
 from ..models.pipeline_watchlist import PipelineWatchlist, PipelineWatchlistAsset
@@ -76,7 +78,7 @@ async def current_observation(db, *, user_id, symbol, observation_id):
 
 
 async def capture_one(db, *, user_id, symbol, observation_id, user_config):
-    from .shadow_trade_service import _SyntheticDecision, _create_from_decision, _flatten_analysis_snapshot
+    from .shadow_trade_service import _SyntheticDecision, _create_from_decision
     if not await admission(db, user_id=user_id, symbol=symbol, direction="SPOT", source=CONSOLIDATED):
         return None
     # A completed trade also consumes its immutable observation permanently.
@@ -113,20 +115,37 @@ async def capture_one(db, *, user_id, symbol, observation_id, user_config):
         return None
     signal_status = item['mtf']['status']
     now = datetime.now(timezone.utc)
+    reference = await db.scalar(select(DecisionLog).where(
+        DecisionLog.id == item.get("decision_id"), DecisionLog.user_id == user_id,
+        DecisionLog.symbol == symbol, DecisionLog.profile_id == profile.id))
+    metrics = validate_reference(reference, user_id=user_id, symbol=symbol,
+        item=item, profile=profile, now=now)
+    execution = metrics["l3_gate_v2"]["execution_contract"]
+    version = (await db.execute(text("""
+        SELECT pv.id, pv.score_engine_version_id, sev.config_hash AS score_hash
+        FROM profile_versions pv JOIN score_engine_versions sev ON sev.id=pv.score_engine_version_id
+        WHERE pv.id=CAST(:vid AS uuid) AND pv.profile_id=CAST(:pid AS uuid)
+          AND pv.config_hash=:config_hash
+    """), {"vid": execution["profile_version_id"], "pid": str(profile.id),
+           "config_hash": execution.get("version_config_hash")})).mappings().first()
+    if not version:
+        raise EntryCapturePending("REFERENCE_VERSION_UNAVAILABLE")
     lineage = WatchlistLineageContext(
         watchlist_id=str(wl.id), watchlist_name=wl.name, watchlist_level=wl.level,
         source_watchlist_id=str(wl.source_watchlist_id) if wl.source_watchlist_id else None,
         profile_id=str(profile.id), profile_name=profile.name,
-        profile_version=profile.profile_version or profile.updated_at,
+        profile_version=reference.profile_version,
+        profile_version_id=str(version["id"]),
+        score_engine_version_id=str(version["score_engine_version_id"]),
+        score_engine_config_hash=version["score_hash"],
         rules_snapshot=deepcopy(profile.config), lineage_confidence="EXACT",
         lineage_source=f"l3_consolidated_{signal_status.lower()}", lineage_resolved_at=now,
     )
     # Capture is a new simulation now, not a retroactive fill at the MTF candle.
     # Keep the original profile decision only as provenance, never as authority.
-    snapshot = deepcopy(asset.analysis_snapshot or {})
-    decision = _SyntheticDecision(user_id=user_id, symbol=symbol, created_at=now,
-        metrics={"indicators_snapshot": snapshot.get("indicators_snapshot") or {
-            key: {"value": value} for key, value in _flatten_analysis_snapshot(snapshot).items()}})
+    metrics["shadow_reference_decision_id"] = reference.id
+    decision = _SyntheticDecision(user_id=user_id, symbol=symbol,
+        created_at=reference.created_at, metrics=metrics)
     return await _create_from_decision(db, decision, f"L3_CONSOLIDATED_{signal_status}", user_config,
         source=CONSOLIDATED, lineage=lineage, mtf_observation_id=UUID(str(observation_id)),
         extra_config={"approved_source": CONSOLIDATED, "l3_consolidated": {
@@ -147,6 +166,7 @@ async def capture_approved_shadows(user_id, user_config):
             return 0
         display = await load_l3_armed_display(db, user_id=user_id)
     created = 0
+    pending = 0
     candidates = eligible_signal_items(display)
     for item in candidates:
         try:
@@ -155,7 +175,11 @@ async def capture_approved_shadows(user_id, user_config):
                     trade_id = await capture_one(db, user_id=user_id, symbol=item["symbol"],
                         observation_id=item["mtf"]["observation_id"], user_config=user_config)
                     created += int(trade_id is not None)
+        except EntryCapturePending as exc:
+            pending += 1
+            logger.info("SHADOW_CONSOLIDATED_DATA_PENDING user=%s symbol=%s observation=%s reasons=%s",
+                user_id, item["symbol"], item["mtf"]["observation_id"], list(exc.reasons))
         except Exception:
             logger.exception("SHADOW_CONSOLIDATED_CAPTURE_FAILED user=%s symbol=%s", user_id, item["symbol"])
-    logger.info("SHADOW_CONSOLIDATED_CAPTURE user=%s eligible=%s created=%s", user_id, len(candidates), created)
+    logger.info("SHADOW_CONSOLIDATED_CAPTURE user=%s eligible=%s created=%s pending=%s", user_id, len(candidates), created, pending)
     return created
