@@ -18,6 +18,7 @@ import { scoreBand, scorePct, SCORE_TOOLTIP, RULES_TOOLTIP } from "@/lib/scoreBa
 import { summarizeScoreRules, fmtConfidence } from "@/lib/scoreRulesSummary";
 import { watchlistDecisionRowKey } from "@/lib/watchlistDecisionIdentity";
 import { formatDateTime } from "@/lib/datetime";
+import { FrozenScoreBreakdown, type FrozenScoreEvidence } from './FrozenScoreBreakdown';
 
 const DECISION_SUMMARY_INDICATOR_LIMIT = 3;
 
@@ -54,6 +55,7 @@ export interface WatchlistDecisionItem {
   final_score?: number | null;
   social_score?: SocialScoreSummary | null;
   score_rules?: ScoreRule[];
+  score_breakdown?: FrozenScoreEvidence | null;
   failed_indicators: string[];
   conditions: string[];
   current_values: Record<string, unknown>;
@@ -702,10 +704,13 @@ export function WatchlistDecisionTable({
                             );
                           })()}
                           <div className="mt-4">
-                            <ScoreBreakdownSection
+                            {item.score_breakdown ? <FrozenScoreBreakdown
+                              evidence={item.score_breakdown} score={item.final_score ?? item.alpha_score ?? null}
+                              pending={item.status === 'awaiting_data'}
+                            /> : <ScoreBreakdownSection
                               rules={item.score_rules ?? []}
                               alphaScore={item.alpha_score ?? null}
-                            />
+                            />}
                           </div>
                         </td>
                       </tr>

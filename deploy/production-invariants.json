@@ -3603,6 +3603,57 @@
           ]
         }
       ]
+    },
+    {
+      "id": "watchlist-frozen-score-breakdown",
+      "description": "Watchlist breakdown uses frozen rule operands and points from its displayed decision; no read-time rescore or invented historical matrix.",
+      "files": [
+        {
+          "path": "backend/app/services/robust_indicators/score.py",
+          "contains_all": [
+            "WATCHLIST_FROZEN_SCORE_BREAKDOWN",
+            "rule_evaluations",
+            "earned_points"
+          ]
+        },
+        {
+          "path": "backend/app/tasks/pipeline_scan.py",
+          "contains_all": [
+            "asset['_score_provenance']['calculation']"
+          ]
+        },
+        {
+          "path": "backend/app/services/profile_display_status.py",
+          "contains_all": [
+            "project_score_breakdown"
+          ]
+        },
+        {
+          "path": "backend/app/api/watchlists.py",
+          "contains_all": [
+            "'score_breakdown': row.get('score_breakdown')"
+          ]
+        },
+        {
+          "path": "frontend/components/watchlist/FrozenScoreBreakdown.tsx",
+          "contains_all": [
+            "score-breakdown-toggle",
+            "score-calculation-formula"
+          ]
+        },
+        {
+          "path": "backend/tests/test_watchlist_score_breakdown.py",
+          "contains_all": [
+            "test_frozen_breakdown_reconciles_exact_total_with_missing_and_unmatched_rules"
+          ]
+        },
+        {
+          "path": "frontend/lib/watchlistScoreBreakdown.test.ts",
+          "contains_all": [
+            "old scores and differing totals"
+          ]
+        }
+      ]
     }
   ]
 }

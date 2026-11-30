@@ -122,6 +122,7 @@ def latest_profile_decisions_statement(*, user_id, pairs, decision_ids=None):
 
 
 async def load_profile_display_rows(db, *, user_id, watchlist_id, now=None):
+    from .watchlist_score_breakdown import project_score_breakdown
     from .pipeline_live_candidates import _l3_symbol_universe_statement
     from .pool_service import load_radar_watchlist_eligibility
     rows = (await db.execute(_l3_symbol_universe_statement(
@@ -148,5 +149,6 @@ async def load_profile_display_rows(db, *, user_id, watchlist_id, now=None):
             'decision_id': decision['id'] if decision else None,
             'evaluated_at': decision['evaluated_at'] if decision else None,
             'alpha_score': decision['score'] if decision else row['alpha_score'],
+            'score_breakdown': project_score_breakdown(decision),
             'current_price': decision['price'] if decision and decision['price'] is not None else row['current_price']})
     return items

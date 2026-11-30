@@ -3214,6 +3214,7 @@ async def _apply_robust_authoritative_scoring(
                 "evaluated_rule_ids": list(getattr(result, "evaluated_rule_ids", []) or []),
             }
             asset['_score_provenance']['breakdown'] = dict(asset['_score_components'])
+            asset['_score_provenance']['calculation'] = deepcopy(getattr(result, 'calculation', {}) or {})
             for field, value in component_fields.items():
                 if value is None:
                     continue
