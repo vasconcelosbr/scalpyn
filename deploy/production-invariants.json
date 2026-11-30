@@ -3662,6 +3662,56 @@
           ]
         }
       ]
+    },
+    {
+      "id": "mtf-shadow-observation-delivery",
+      "description": "Committed observations notify the normal locked Shadow writer; equivalent profile refreshes preserve frozen evidence and its original validity.",
+      "files": [
+        {
+          "path": "backend/app/services/shadow_observation_jobs.py",
+          "contains_all": [
+            "SHADOW_OBSERVATION_OUTBOX",
+            "FOR UPDATE SKIP LOCKED",
+            "load_shadow_creation_config"
+          ]
+        },
+        {
+          "path": "backend/app/services/mtf_profile_score.py",
+          "contains_all": [
+            "MTF_SCORE_EQUIVALENT_REFRESH",
+            "def observation_score_compatible"
+          ]
+        },
+        {
+          "path": "backend/app/services/shadow_trade_service.py",
+          "contains_all": [
+            "frozen_reference",
+            "REFERENCE_CHANGED_DURING_CAPTURE"
+          ]
+        },
+        {
+          "path": "backend/app/services/mtf_history.py",
+          "contains_all": [
+            "record_shadow_request",
+            "SHADOW_OBSERVATION_PUBLISH_PENDING"
+          ]
+        },
+        {
+          "path": "backend/tests/test_shadow_observation_jobs.py",
+          "contains_all": [
+            "test_committed_observation_captures_once_with_equivalent_new_decision",
+            "test_trade_and_job_rollback_together_and_retry_safely",
+            "test_failed_broker_publish_recovers_committed_lease"
+          ]
+        },
+        {
+          "path": "backend/tests/test_l3_armed_observation.py",
+          "contains_all": [
+            "test_equivalent_profile_refresh_preserves_current_mtf_state",
+            "test_refresh_cannot_extend_original_score_deadline"
+          ]
+        }
+      ]
     }
   ]
 }

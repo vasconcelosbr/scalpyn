@@ -1964,12 +1964,26 @@ async def _create_from_decision(
 
     if normalized_source == SHADOW_SOURCE_L3_CONSOLIDATED:
         from .shadow_approved_source import current_observation
-        current, _ = await current_observation(db, user_id=decision.user_id, symbol=decision.symbol,
+        current, current_analysis = await current_observation(db, user_id=decision.user_id, symbol=decision.symbol,
             observation_id=mtf_observation_id)
-        if (str(current.get("decision_id")) != str(decision.metrics.get("shadow_reference_decision_id"))
+        frozen_reference = (current_analysis.get('score') or {}).get('decision_id') or current.get('decision_id')
+        if (str(frozen_reference) != str(decision.metrics.get("shadow_reference_decision_id"))
                 or str(current.get("profile_id")) != str(_lin_profile_id)
                 or str(current.get("watchlist_id")) != str(lineage.watchlist_id)):
             raise EntryCapturePending("REFERENCE_CHANGED_DURING_CAPTURE")
+        # A refresh may arrive while fetching the quote. Validate its current
+        # approval contract too, without replacing the frozen entry evidence.
+        from .shadow_entry_capture import validate_reference
+        current_profile = await db.scalar(select(Profile).where(
+            Profile.id == _lin_profile_id, Profile.user_id == decision.user_id,
+            Profile.is_active.is_(True)))
+        if current_profile is None:
+            raise EntryCapturePending('REFERENCE_PROFILE_UNAVAILABLE')
+        latest_approval = await db.scalar(select(DecisionLog).where(
+            DecisionLog.id == current.get('decision_id'), DecisionLog.user_id == decision.user_id,
+            DecisionLog.symbol == decision.symbol, DecisionLog.profile_id == _lin_profile_id))
+        validate_reference(latest_approval, user_id=decision.user_id, symbol=decision.symbol,
+            item=current, profile=current_profile, now=datetime.now(timezone.utc))
         validate_indicator_evidence(_source_snapshot, capture_features,
             decision_at=decision.created_at, now=datetime.now(timezone.utc))
     if _entry_quote is not None:

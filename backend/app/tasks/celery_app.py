@@ -118,6 +118,7 @@ ALL_QUEUES = (
 
 _ALL_TASK_MODULES = (
         "app.tasks.mtf_history",
+        "app.tasks.shadow_observation",
         "app.tasks.mtf_chart",
         "app.tasks.collect_market_data",
         "app.tasks.collect_structural_30m",
@@ -226,6 +227,8 @@ TASK_ROUTES = {
     "app.tasks.mtf_history.dispatch": {"queue": QUEUE_MTF_HISTORY},
     "app.tasks.mtf_history.capture": {"queue": QUEUE_MTF_HISTORY},
     "app.tasks.mtf_history.maintenance": {"queue": QUEUE_MTF_HISTORY},
+    "app.tasks.shadow_observation.capture": {"queue": QUEUE_STRUCTURAL},
+    "app.tasks.shadow_observation.dispatch": {"queue": QUEUE_STRUCTURAL},
     # 5m collection and calculation use separate workers to avoid queue starvation.
     "app.tasks.collect_market_data.collect_5m":  {"queue": QUEUE_MICROSTRUCTURE},
     "app.tasks.compute_indicators.compute_5m":   {"queue": QUEUE_INDICATOR_5M},
@@ -829,6 +832,11 @@ celery_app.conf.update(
 
 # Periodic task schedule
 celery_app.conf.beat_schedule = {
+    "shadow_observation_delivery": {
+        "task": "app.tasks.shadow_observation.dispatch",
+        "schedule": float(os.getenv("SHADOW_OBSERVATION_DISPATCH_SECONDS", "30")),
+        "options": {"queue": QUEUE_STRUCTURAL, "expires": 60},
+    },
     "mtf_replay_progress": {
         "task": "app.tasks.mtf_chart.advance_replays",
         "schedule": 60.0,

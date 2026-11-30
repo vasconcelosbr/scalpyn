@@ -102,6 +102,22 @@ def current_score(score, now):
     return score
 
 
+def observation_score_compatible(frozen, current, now):
+    """MTF_SCORE_EQUIVALENT_REFRESH: a new row ID alone is not a rule change.
+
+    Keep the original deadline and value. Only an equivalent, currently valid
+    evaluation can confirm it; no replacement of expired evidence is allowed.
+    """
+    if not current_score(frozen, now).get('available') or not current_score(current, now).get('available'):
+        return False
+    identity = ('source', 'matrix_hash', 'profile_hash', 'profile_id', 'watchlist_id', 'total', 'gate_passed')
+    if any(frozen.get(k) != current.get(k) for k in identity):
+        return False
+    def gates(score):
+        return [{k: g.get(k) for k in ('section', 'configuration', 'passed')} for g in score.get('gates', [])]
+    return gates(frozen) == gates(current)
+
+
 async def load_profile_score(db, *, user_id, symbol, profile, cfg, now, watchlist_id=None):
     from sqlalchemy import select
     from ..models.pipeline_watchlist import PipelineWatchlist

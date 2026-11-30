@@ -29,13 +29,13 @@ def reading(item, row, *, now, cfg, profile_hashes, indicator_identity):
         reasons.append('EVALUATION_UNAVAILABLE')
         return result
     analysis = row['analysis'] or {}
-    from .mtf_profile_score import VERSION as SCORE_VERSION
+    from .mtf_profile_score import VERSION as SCORE_VERSION, observation_score_compatible
     score, current = analysis.get('score') or {}, item.get('profile_score') or {}
     if score.get('source') != SCORE_VERSION:
         reasons.append('LEGACY_SCORE_EVALUATION')
     elif not current.get('available'):
         reasons.append('PROFILE_SCORE_UNAVAILABLE')
-    elif any(score.get(k) != current.get(k) for k in ('decision_id', 'matrix_hash', 'profile_hash', 'watchlist_id')):
+    elif not observation_score_compatible(score, current, now):
         reasons.append('PROFILE_SCORE_EVALUATION_CHANGED')
     result.update(observation_id=str(row['id']), observed_status=row['status'],
                   observed_at=row['observed_at'].isoformat(),

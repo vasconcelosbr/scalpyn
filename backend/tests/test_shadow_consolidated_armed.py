@@ -41,6 +41,7 @@ class Adapter:
             self.db.rollback()
             raise
     async def scalar(self, *args, **kwargs): return self.db.scalar(*args, **kwargs)
+    async def commit(self): self.db.commit()
     @asynccontextmanager
     async def begin_nested(self):
         with self.db.begin_nested(): yield
@@ -73,6 +74,12 @@ def store():
         migration = importlib.util.module_from_spec(spec); spec.loader.exec_module(migration)
         with Operations.context(MigrationContext.configure(db)):
             migration.upgrade(); migration.upgrade()  # replay-safe
+        db.execute(sa.text('CREATE TABLE mtf_history_observations(id uuid PRIMARY KEY)'))
+        path = Path(__file__).parents[1]/'alembic/versions/256_shadow_observation_jobs.py'
+        spec = importlib.util.spec_from_file_location('observation_jobs_migration', path)
+        migration = importlib.util.module_from_spec(spec); spec.loader.exec_module(migration)
+        with Operations.context(MigrationContext.configure(db)):
+            migration.upgrade(); migration.upgrade()
     def session():
         db = Session(engine)
         db.execute(sa.text(f"SET search_path TO {schema},public"))
