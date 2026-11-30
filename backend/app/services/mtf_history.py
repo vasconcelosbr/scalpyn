@@ -106,8 +106,12 @@ async def capture(db, uid, wid, member, scheduled_at):
     cfg = await chart.load_config(db, uid)
     if not cfg.enabled or wid not in cfg.monitored_watchlists:
         return False
+    refresh_hash = member.get('_mtf_refresh_config_hash')
+    if refresh_hash and refresh_hash != canonical_hash(cfg.engine_dump()):
+        return False  # A newer saved configuration superseded this queued refresh.
     identity = canonical_hash(dict(user=str(uid), watchlist=wid, symbol=member['symbol'],
-                                  profile=str(member.get('profile_id')), scheduled_at=scheduled_at))
+                                  profile=str(member.get('profile_id')), scheduled_at=scheduled_at,
+                                  **({'config_hash': refresh_hash} if refresh_hash else {})))
     # Transaction lock and uniqueness protect retries and overlapping workers.
     if not await db.scalar(text('SELECT pg_try_advisory_xact_lock(hashtext(:k))'), {'k': 'mtf-history:'+identity}):
         return False

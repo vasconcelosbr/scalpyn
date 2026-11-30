@@ -76,7 +76,7 @@ def audit(result, frames, cfg, cutoff, *, preview=False):
     atr = atr if isinstance(atr, (int, float)) and isfinite(atr) and atr > 0 else None
     distance = p['entry'] - p['stop'] if p else None
     add('stop_atr', 'Distância mínima do stop em ATR', distance / atr if distance is not None and atr else None,
-        '>=', settings.min_stop_atr_trigger, tf, waiting=waiting)
+        '>=', settings.min_stop_atr_trigger, tf, enabled=settings.require_min_stop_atr, waiting=waiting)
     add('stop_swing', 'Stop abaixo do fundo operacional', p['stop'] if p else None, '<', lows[-1]['price'] if lows else None,
         tf, settings.require_stop_beyond_trigger_swing, waiting)
     zone = result.get('zone_1h') or {}
@@ -88,7 +88,7 @@ def audit(result, frames, cfg, cutoff, *, preview=False):
     cost = p['entry']*(1+slip)*(1+fee) if p else None
     reward = target*(1-slip)*(1-fee)-cost if p else None
     loss = cost-p['stop']*(1-slip)*(1-fee) if p else None
-    add('reference_rr', 'RR bruto do alvo percentual', rr, '>=', settings.min_reference_rr_gross, waiting=waiting)
+    add('reference_rr', 'RR bruto do alvo percentual', rr, '>=', settings.min_reference_rr_gross, enabled=settings.require_min_reference_rr, waiting=waiting)
     add('reference_reward', 'Retorno líquido positivo no alvo percentual', reward, '>', 0,
         enabled=settings.require_positive_reference_reward_net, waiting=waiting)
     failures = [r for r in rows if r['state'] in ('FAIL', 'UNAVAILABLE')]
@@ -110,6 +110,20 @@ def finalize(result, frames, cfg, cutoff, *, preview=False):
                         reasons=['AUDIT_DATA_UNAVAILABLE'], checks=[check('audit:data', 'Dados da auditoria', None, '=', True)])
     result['risk_audit'] = evidence
     result['candidate_status'] = result['status']
+    from .mtf_progressive_filters import active, ARMING_AUDIT
+    if active(cfg):
+        failed = [r for r in evidence['checks'] if r['state'] in ('FAIL', 'UNAVAILABLE')]
+        arm = [r for r in failed if r['id'] in ARMING_AUDIT or r['id'] == 'audit:data']
+        trigger = [r for r in failed if r not in arm]
+        if arm:
+            result['status'] = 'WAIT' if any(r['state']=='UNAVAILABLE' for r in arm) else 'NO_TRADE'
+            result['vetoes'].extend('RISK_AUDIT:'+r['id'] for r in arm)
+        elif evidence['status'] != 'PASS' and result['status'] == 'TRIGGERED':
+            result['status'] = 'ARMED'
+        result.setdefault('trigger_blockers', []).extend('RISK_AUDIT:'+r['id'] for r in trigger)
+        result['trigger_diagnostics']['checks'].extend(evidence['checks'])
+        result['trigger_diagnostics']['status'] = result['status']
+        return result
     structural = [r for r in evidence['checks'] if r['state'] in ('FAIL', 'UNAVAILABLE') and r['id'] != 'audit:lh_break']
     if structural:
         result['status'] = 'NO_TRADE'

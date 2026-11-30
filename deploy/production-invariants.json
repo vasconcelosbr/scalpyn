@@ -7,6 +7,60 @@
   },
   "required_features": [
     {
+      "id": "mtf-progressive-stage-filters",
+      "description": "Explicit bulk disable preserves parameters, stage-local reactivation, approved M5 universe and valid-data/plan gates; no live order authority.",
+      "files": [
+        {
+          "path": "backend/app/services/mtf_progressive_filters.py",
+          "contains_all": [
+            "MTF_PROGRESSIVE_FILTERS",
+            "STAGE_FIELDS",
+            "simulation_ready",
+            "valid_plan"
+          ]
+        },
+        {
+          "path": "backend/app/services/mtf_chart_engine.py",
+          "contains_all": [
+            "trigger_blockers",
+            "'_allow_empty'",
+            "finalize_metadata"
+          ]
+        },
+        {
+          "path": "backend/app/services/shadow_approved_source.py",
+          "contains_all": [
+            "simulation_ready",
+            "progressive_config_snapshot",
+            "MTF_CONFIG_SNAPSHOT_CHANGED"
+          ]
+        },
+        {
+          "path": "backend/app/tasks/mtf_history.py",
+          "contains_all": [
+            "schedule_config_refresh",
+            "_mtf_refresh_config_hash"
+          ]
+        },
+        {
+          "path": "frontend/components/mtf/MTFProgressiveFilters.tsx",
+          "contains_all": [
+            "disableStage",
+            "Desativar todos os filtros de",
+            "onUndoChange"
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_progressive_filters.py",
+          "contains_all": [
+            "test_both_stages_no_pattern_and_individual_reactivation",
+            "test_technical_requirements_cannot_be_disabled",
+            "test_shadow_freezes_exact_observation_config_and_refuses_mismatch"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mtf-visual-rule-editor",
       "description": "Visual ARMADO/GATILHO trees and indicator configuration preserve the existing contract; manual draft evaluation does not publish signals.",
       "files": [
@@ -301,13 +355,13 @@
     },
     {
       "id": "l3-armed-observation-feed",
-      "description": "Existing consolidated URL exposes only fresh reference-profile ARMED observations; internal ARMED membership remains unchanged and orders stay unauthorized.",
+      "description": "Consolidated URL exposes fresh reference-profile ARMED and TRIGGERED observations with real status; base approved universe and order restrictions remain unchanged.",
       "files": [
-        { "path": "backend/app/services/l3_armed_observation.py", "contains_all": ["L3_ARMED_OBSERVATION_V2", "load_l3_armed_display", "REFERENCE_PROFILE_CHANGED", "execution_authority=False"] },
+        { "path": "backend/app/services/l3_armed_observation.py", "contains_all": ["L3_MTF_SIGNAL_OBSERVATION_V3", "load_l3_armed_display", "REFERENCE_PROFILE_CHANGED", "execution_authority=False"] },
         { "path": "backend/app/api/watchlists.py", "contains_all": ["/l3-consolidated/assets", "load_l3_armed_assets", "load_l3_internal_candidates"] },
         { "path": "backend/app/services/mtf_chart_service.py", "contains_all": ["await load_l3_internal_candidates(user_id=user_id, db=db)"] },
         { "path": "frontend/app/watchlist/page.tsx", "contains_all": ["['watchlist', 'approved', 'awaiting_data']", "data?.armed_items", "Estado MTF"] },
-        { "path": "backend/tests/test_l3_armed_observation.py", "contains_all": ["test_real_database_latest_reference_and_full_universe", "test_external_feed_selects_only_current_armeds", "test_internal_observer_never_calls_filtered_external_feed", "test_existing_external_url_is_authenticated_read_only"] }
+        { "path": "backend/tests/test_l3_armed_observation.py", "contains_all": ["test_real_database_latest_reference_and_full_universe", "test_external_feed_selects_current_armed_and_triggered", "test_internal_observer_never_calls_filtered_external_feed", "test_existing_external_url_is_authenticated_read_only"] }
       ]
     },
     {

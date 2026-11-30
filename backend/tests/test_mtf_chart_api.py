@@ -107,6 +107,7 @@ def test_veto_settings_save_through_config_service_with_existing_thresholds(clie
     cfg['btc_trend_timeframe']='1h'
     cfg['veto_filters']['btc_downtrend']=False
     write=AsyncMock(return_value=cfg)
+    monkeypatch.setattr(mtf_chart.config_service,'get_config',AsyncMock(return_value=cfg))
     monkeypatch.setattr(mtf_chart.config_service,'update_config',write)
     response=http.put('/api/mtf/config',json=cfg)
     assert response.status_code==200 and response.json()==cfg

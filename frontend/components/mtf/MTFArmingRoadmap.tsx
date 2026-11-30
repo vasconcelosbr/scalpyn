@@ -43,6 +43,7 @@ export function MTFArmingRoadmap({analysis,symbol,date,precision,fromWatchlist=f
   return <section className="mtf-card mtf-arming-roadmap" aria-label="O que falta para armar">
     <div className="mtf-card-title"><strong>O que falta para ARMAR</strong></div>
     <div className="mtf-panel-body">
+      {analysis?.progressive_filters?.enabled && <p className="mtf-settings-note">{analysis.stage_label || "Filtragem gradual"}{analysis.stage_pending ? ` · ${analysis.stage_pending}` : ""}. Somente exigências ativas restringem a etapa. Elegibilidade para nova simulação: {analysis.simulation_ready ? "plano validado" : "aguardando confirmação e plano válido"}.</p>}
       <p className="mtf-diagnostic-symbol">{symbol.replace('_','/')}<span>{view && analysis ? statusLabels[analysis.status] : 'AGUARDANDO DADOS'}</span></p>
       {!view || !analysis ? <p role="status" className="mtf-muted">Aguardando avaliação atual deste ativo. Referências vencidas ou de outra configuração não são usadas.</p> : <>
         <p className="mtf-muted">Avaliação confirmada: {date(analysis.candle_close_at_utc)}. Referências recalculadas quando novos pivôs são confirmados.</p>

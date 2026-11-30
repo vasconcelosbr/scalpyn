@@ -239,7 +239,10 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watch
     )
     if now - cutoff > cfg.stale_tf_multiplier * DURATIONS[trigger]:
         analysis["vetoes"].append("DATA_STALE:" + trigger)
-        analysis["status"] = "NO_TRADE"
+        from .mtf_progressive_filters import active, finalize_metadata
+        analysis["status"] = "WAIT" if active(cfg) else "NO_TRADE"
+        analysis['trigger_diagnostics']['status'] = analysis['status']
+        finalize_metadata(analysis, cfg)
     analysis.update(
         observed_at_utc=iso(now),
         config_hash=identity,

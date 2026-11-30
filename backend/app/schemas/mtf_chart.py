@@ -172,7 +172,16 @@ class MTFContextAudit(BaseModel):
     require_stop_beyond_arming_zone: StrictBool = True
     min_stop_atr_trigger: float = Field(default=1.5, gt=0)
     min_reference_rr_gross: float = Field(default=2, gt=0)
+    require_min_stop_atr: StrictBool = True
+    require_min_reference_rr: StrictBool = True
     require_positive_reference_reward_net: StrictBool = True
+
+
+class MTFProgressiveFilters(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    enabled: StrictBool = False
+    armed_allow_empty: StrictBool = False
+    trigger_allow_empty: StrictBool = False
 
 
 class MTFChartConfig(BaseModel):
@@ -186,6 +195,7 @@ class MTFChartConfig(BaseModel):
     indicators: dict[str, IndicatorInstance] | None = None
     frame_atr: dict[Timeframe, str] | None = None
     rules: RuleSet | None = None
+    progressive_filters: MTFProgressiveFilters | None = None
     zone_algorithm: Literal['mtf_chart_v1', 'mtf_chart_v2'] | None = None
     structure_ema_period: int = Field(default=50, ge=1, le=1000)
     # None retains the legacy global ATR until the settings are explicitly saved.
@@ -259,6 +269,8 @@ class MTFChartConfig(BaseModel):
             raise ValueError("SCORE_OR_TRIGGERS_INVALID")
         if self.rr_bonus_threshold < self.min_rr_net:
             raise ValueError("RR_BONUS_BELOW_MINIMUM")
+        if self.progressive_filters and self.progressive_filters.enabled and self.schema_version != 'mtf_chart_v3':
+            raise ValueError('PROGRESSIVE_FILTERS_REQUIRE_V3')
         if self.schema_version == 'mtf_chart_v3':
             if self.timeframes is None or self.indicators is None or self.rules is None or self.zone_algorithm is None or self.frame_atr is None:
                 raise ValueError('COMPLETE_MTF_CONTRACT_REQUIRED')
@@ -279,7 +291,11 @@ class MTFChartConfig(BaseModel):
             ids = set()
             for root in [self.rules.armed, self.rules.trigger, *self.rules.vetoes, *(s.when for s in self.rules.scoring)]:
                 leaves = list(conditions(root))
-                if root in (self.rules.armed, self.rules.trigger) and not any(c.enabled for c in leaves): raise ValueError('RULE_GROUP_REQUIRES_ENABLED_CONDITION')
+                if (root is self.rules.armed or root is self.rules.trigger) and not any(c.enabled for c in leaves):
+                    stage = 'armed' if root is self.rules.armed else 'trigger'
+                    if not (self.progressive_filters and self.progressive_filters.enabled and
+                            getattr(self.progressive_filters, stage+'_allow_empty')):
+                        raise ValueError('RULE_GROUP_REQUIRES_ENABLED_CONDITION')
                 for c in leaves:
                     validate_condition_types(c)
                     if c.id in ids: raise ValueError('DUPLICATE_CONDITION_ID:'+c.id)
@@ -312,6 +328,12 @@ class MTFChartConfig(BaseModel):
 
     def engine_dump(self):
         data = self.model_dump(exclude={'presentation', 'pump_flow'})
+        # Default/off must retain every existing observation identity.
+        if not self.progressive_filters or not self.progressive_filters.enabled:
+            data.pop('progressive_filters', None)
+        for field in ('require_min_stop_atr', 'require_min_reference_rr'):
+            if data['context_audit'][field]:
+                data['context_audit'].pop(field)
         # Disabled sizing preserves all legacy decision identities.
         if not self.stop_sizing.enabled:
             data.pop('stop_sizing', None)

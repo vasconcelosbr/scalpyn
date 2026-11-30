@@ -85,3 +85,5 @@ main:has(.mtf-screen){max-width:none!important;padding-left:16px!important;paddi
 .mtf-arm-level p,.mtf-arm-band p{margin:8px 0 0;line-height:1.6}
 .mtf-arm-band{padding:12px;margin:14px 0;border:1px solid rgba(212,166,79,.35);border-radius:10px}
 .mtf-arm-band header{margin-bottom:10px}
+
+.mtf-progressive-toggle{display:flex;align-items:flex-start;gap:9px;line-height:1.5;margin:12px 0;font-size:12px}.mtf-progressive-toggle input{margin-top:3px;flex:none}.mtf-asset .mtf-badge{white-space:normal;overflow-wrap:anywhere;line-height:1.4}

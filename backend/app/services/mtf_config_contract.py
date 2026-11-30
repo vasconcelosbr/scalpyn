@@ -7,8 +7,10 @@ from ..schemas.mtf_rules import CATALOG, DURATIONS, CONTEXT_FIELDS
 
 def catalog():
     from .mtf_editor import editor_catalog
+    from .mtf_progressive_filters import STAGE_FIELDS
     return {
         "editor": editor_catalog(),
+        "stage_filters": STAGE_FIELDS,
         "indicators": CATALOG,
         "timeframes": list(DURATIONS),
         "context_fields": sorted(CONTEXT_FIELDS),

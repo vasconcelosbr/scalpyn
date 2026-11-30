@@ -158,15 +158,16 @@ def test_real_database_latest_reference_and_full_universe(database, monkeypatch)
         assert display['analyses']['ASSET_4']['status']=='NO_TRADE'
         assert display['analyses']['ASSET_5']['status']=='ARMED'
         assert 'ASSET_1' not in display['analyses']  # Changed reference cannot leak an old ARMED into the chart.
-        assert {s for s,a in display['analyses'].items() if a['status']=='ARMED'} == {i['symbol'] for i in external['items']}
+        assert {s for s,a in display['analyses'].items() if a['status'] in ('ARMED','TRIGGERED')} == {i['symbol'] for i in external['items']}
         assert 'analyses' not in first and 'analyses' not in external
-        assert {i['symbol'] for i in external['items']}=={i['symbol'] for i in display['armed_items']}
-        assert not {'ASSET_0','ASSET_1','ASSET_2','ASSET_4'} & {i['symbol'] for i in external['items']}
-        assert external['total']==121
-        assert external['observation_contract']=='L3_ARMED_OBSERVATION_V2'
-        assert external['semantic']=='MTF_ARMED_PROFILE_REFERENCE'
+        assert {i['symbol'] for i in external['items']}=={i['symbol'] for i in display['signal_items']}
+        assert not {'ASSET_0','ASSET_1','ASSET_4'} & {i['symbol'] for i in external['items']}
+        assert external['total']==122
+        assert display['triggered_count']==1 and display['signal_count']==122
+        assert external['observation_contract']=='L3_MTF_SIGNAL_OBSERVATION_V3'
+        assert external['semantic']=='MTF_ARMED_OR_TRIGGERED_PROFILE_REFERENCE'
         assert external['executable'] is external['execution_authority'] is False
-        assert all(i['status']=='ARMED' and i['profile_status']=='approved' and not i['executable'] for i in external['items'])
+        assert all(i['status']==i['mtf']['status'] and i['profile_status']=='approved' and not i['executable'] for i in external['items'])
         assert all('authorization_id' not in i and 'shadow_id' not in i for i in external['items'])
         assert base['items']==items and all('mtf' not in i for i in items)
     asyncio.run(run())
@@ -175,14 +176,14 @@ def test_real_database_latest_reference_and_full_universe(database, monkeypatch)
 @pytest.mark.asyncio
 @pytest.mark.parametrize('states,expected', [
     (['ARMED', 'WAIT', 'NO_TRADE', None], ['ASSET_0']),
-    (['ARMED', 'TRIGGERED', None, 'ARMED'], ['ASSET_0', 'ASSET_3']),
-    (['TRIGGERED', 'WAIT', 'NO_TRADE', None], []),
+    (['ARMED', 'TRIGGERED', None, 'ARMED'], ['ASSET_0', 'ASSET_1', 'ASSET_3']),
+    (['TRIGGERED', 'WAIT', 'NO_TRADE', None], ['ASSET_0']),
     ([], []),
 ])
-async def test_external_feed_selects_only_current_armeds(monkeypatch, states, expected):
+async def test_external_feed_selects_current_armed_and_triggered(monkeypatch, states, expected):
     items = [dict(symbol=f'ASSET_{n}', status='approved', executable=False,
                   execution_authority=False, mtf={'status':state}) for n,state in enumerate(states)]
-    display = dict(items=items, armed_items=[i for i in items if i['mtf']['status']=='ARMED'],
+    display = dict(items=items, signal_items=[i for i in items if i['mtf']['status'] in ('ARMED','TRIGGERED')], armed_items=[i for i in items if i['mtf']['status']=='ARMED'],
                    as_of=NOW.isoformat())
     original = copy.deepcopy(display)
     loader = AsyncMock(return_value=display)
@@ -191,7 +192,7 @@ async def test_external_feed_selects_only_current_armeds(monkeypatch, states, ex
     result = await service.load_l3_armed_assets(object(), user_id=uid)
     assert [i['symbol'] for i in result['items']] == expected
     assert result['total'] == len(expected)
-    assert all(i['status']=='ARMED' and i['profile_status']=='approved' for i in result['items'])
+    assert all(i['status']==i['mtf']['status'] and i['profile_status']=='approved' for i in result['items'])
     assert result['execution_authority'] is result['executable'] is False
     assert loader.await_args.kwargs['user_id'] == uid
     assert display == original
@@ -221,15 +222,15 @@ def test_existing_external_url_is_authenticated_read_only(monkeypatch):
                executable=False,execution_authority=False)
     triggered=dict(symbol='TRIGGERED_USDT',status='approved',mtf={'status':'TRIGGERED'},
                    executable=False,execution_authority=False)
-    loader=AsyncMock(return_value={'items':[armed,triggered],'armed_items':[armed],
+    loader=AsyncMock(return_value={'items':[armed,triggered],'armed_items':[armed], 'signal_items':[armed,triggered],
                                  'as_of':NOW.isoformat()})
     monkeypatch.setattr(service,'load_l3_armed_display',loader)
     response=http.get(url)
     assert response.status_code==200
     payload=response.json()
-    assert payload['total']==1
-    assert [i['symbol'] for i in payload['items']]==['ARMED_USDT']
+    assert payload['total']==2
+    assert [i['symbol'] for i in payload['items']]==['ARMED_USDT','TRIGGERED_USDT']
     assert payload['items'][0]['status']=='ARMED'
-    assert payload['observation_contract']=='L3_ARMED_OBSERVATION_V2'
+    assert payload['observation_contract']=='L3_MTF_SIGNAL_OBSERVATION_V3'
     assert response.headers['cache-control']=='private, no-store'
     assert loader.await_args.kwargs['user_id']==uid

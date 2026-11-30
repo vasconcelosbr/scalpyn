@@ -81,6 +81,11 @@ def reading(item, row, *, now, cfg, profile_hashes, indicator_identity):
             contract['eligible'] = False
         result['signal_contract'] = contract
         result['risk_audit'] = analysis.get('risk_audit')
+        if analysis.get('progressive_filters', {}).get('enabled'):
+            result.update(progressive_filters=analysis['progressive_filters'],
+                          stage_label=analysis.get('stage_label'), stage_pending=analysis.get('stage_pending'),
+                          trigger_blockers=analysis.get('trigger_blockers', []),
+                          simulation_ready=bool(not reasons and analysis.get('simulation_ready') and contract['eligible']))
     return result
 
 
@@ -90,7 +95,8 @@ async def load_l3_armed_display(db, *, user_id, include_analysis=False):
     now = timestamp(result['as_of'])
     items = result['items']
     if not items:
-        return {**result, 'armed_items': [], 'armed_count': 0, **({'analyses': {}} if include_analysis else {})}
+        return {**result, 'armed_items': [], 'armed_count': 0, 'triggered_items': [], 'triggered_count': 0,
+                'signal_items': [], 'signal_count': 0, **({'analyses': {}} if include_analysis else {})}
     try:
         cfg = await load_config(db, user_id)
     except ValueError:
@@ -131,6 +137,8 @@ async def load_l3_armed_display(db, *, user_id, include_analysis=False):
     enriched = [{**item, 'mtf':reading(item, latest.get(item['symbol']), now=now, cfg=cfg,
                  profile_hashes=profile_hashes, indicator_identity=identity)} for item in items]
     armed = [i for i in enriched if i['mtf']['status'] == 'ARMED']
+    triggered = [i for i in enriched if i['mtf']['status'] == 'TRIGGERED']
+    signals = [i for i in enriched if i['mtf']['status'] in ('ARMED', 'TRIGGERED')]
     # The chart consumes the same validated observation as Aprovados. Invalid
     # readings remain data-pending and must never revive an older ARMED payload.
     analyses = {i['symbol']: latest[i['symbol']]['analysis'] for i in enriched
@@ -139,18 +147,18 @@ async def load_l3_armed_display(db, *, user_id, include_analysis=False):
         if item['symbol'] in analyses:
             analyses[item['symbol']] = {**analyses[item['symbol']], 'signal_contract': item['mtf'].get('signal_contract')}
     return {**result, 'items':enriched, 'armed_items':armed, 'armed_count':len(armed),
+            'triggered_items':triggered, 'triggered_count':len(triggered), 'signal_items':signals, 'signal_count':len(signals),
             **({'analyses': analyses} if include_analysis else {})}
 
 
 async def load_l3_armed_assets(db, *, user_id):
     display = await load_l3_armed_display(db, user_id=user_id)
-    # L3_ARMED_OBSERVATION_V2: exact ARMED state after latest-reading validation.
-    # Reuse the UI's validated subset; never revive an older ARMED observation.
-    armed = display['armed_items']
+    # L3_MTF_SIGNAL_OBSERVATION_V3: real stage after latest-reading validation.
+    armed = display['signal_items']
     return dict(id='l3-consolidated', name='L3 Consolidado', level='L3', virtual=True,
-                read_only=True, semantic='MTF_ARMED_PROFILE_REFERENCE',
-                observation_contract='L3_ARMED_OBSERVATION_V2',
+                read_only=True, semantic='MTF_ARMED_OR_TRIGGERED_PROFILE_REFERENCE',
+                observation_contract='L3_MTF_SIGNAL_OBSERVATION_V3',
                 executable=False, execution_authority=False,
-                consumer_policy='Observation only. ARMED is not order authorization. Real orders remain blocked.',
-                items=[{**i, 'profile_status':i['status'], 'status':'ARMED'} for i in armed],
+                consumer_policy='Observation only. ARMED/TRIGGERED is not order authorization. Real orders remain blocked.',
+                items=[{**i, 'profile_status':i['status'], 'status':i['mtf']['status']} for i in armed],
                 total=len(armed), as_of=display['as_of'])

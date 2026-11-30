@@ -83,8 +83,25 @@ async def update_config(payload: MTFChartConfig, db: AsyncSession = Depends(get_
     allowed = {w["id"] for w in await service.watchlist_options(db, uid)}
     if payload.default_watchlist not in allowed or not set(payload.monitored_watchlists) <= allowed:
         raise HTTPException(422, "WATCHLIST_NOT_OWNED_OR_NOT_SPOT")
-    return await config_service.update_config(db, "mtf_analysis", uid, payload.model_dump(), uid,
+    from ..services.mtf_progressive_filters import active
+    from ..services.profile_runtime_config import canonical_hash
+    from ..tasks.mtf_history import schedule_config_refresh, dispatch_pending
+    previous = await config_service.get_config(db, "mtf_analysis", uid)
+    current = MTFChartConfig.model_validate(previous) if previous else None
+    changed = current is None or canonical_hash(current.engine_dump()) != canonical_hash(payload.engine_dump())
+    keys = await schedule_config_refresh(db, uid, payload) if changed and ((current is not None and active(current)) or active(payload)) else []
+    saved = await config_service.update_config(db, "mtf_analysis", uid, payload.model_dump(), uid,
         change_description="Gráfico MTF: configuração experimental exclusivamente observacional")
+    if keys:
+        try:
+            await dispatch_pending(db, keys)
+        except Exception:
+            # The configuration and durable jobs already committed together.
+            # Maintenance retries publication; never report a failed save after success.
+            import logging
+            logging.getLogger(__name__).exception('MTF refresh queued; dispatch deferred to maintenance')
+            await db.rollback()
+    return saved
 
 
 class MTFDraftRequest(BaseModel):

@@ -108,6 +108,8 @@ interface L3ConsolidatedResponse {
   items: L3ConsolidatedAsset[];
   armed_items: L3ConsolidatedAsset[];
   armed_count: number;
+  signal_items?: L3ConsolidatedAsset[];
+  triggered_count?: number;
   awaiting_data_items: L3ConsolidatedAsset[];
   total: number;
   awaiting_data_count: number;
@@ -1537,7 +1539,7 @@ function L3ConsolidatedCard({ refreshTick }: { refreshTick: number }) {
 
   // L3_PROFILE_CONSOLIDATED_DISPLAY: use the same classification as Edit Profile.
   const watchlist = data?.items ?? [];
-  const approved = data?.armed_items ?? [];
+  const approved = data?.signal_items ?? data?.armed_items ?? [];
   const pending = data?.awaiting_data_items ?? [];
   const items = tab === 'watchlist' ? watchlist : tab === 'approved' ? approved : pending;
   const mtfLabels = { WAIT: 'Aguardar', ARMED: 'Armado', TRIGGERED: 'Gatilho', NO_TRADE: 'Sem trade' };
@@ -1583,7 +1585,7 @@ function L3ConsolidatedCard({ refreshTick }: { refreshTick: number }) {
             </span>
           </div>
           <p className="mt-0.5 truncate text-[11px] text-[#64748B]">
-            Watchlist aprovada no Edit Profile. Aprovados mostra os Armados do perfil de referência.
+            Watchlist aprovada no Edit Profile. Aprovados mostra Armados e Gatilhos do perfil de referência.
           </p>
         </div>
         <span
@@ -1595,7 +1597,7 @@ function L3ConsolidatedCard({ refreshTick }: { refreshTick: number }) {
           data-testid="l3-consolidated-count"
         >
           <GitMerge size={10} />
-          {loading && !data ? 'carregando' : `${watchlist.length} na Watchlist · ${approved.length} armado${approved.length !== 1 ? 's' : ''} · ${pending.length} aguardando dados`}
+          {loading && !data ? 'carregando' : `${watchlist.length} na Watchlist · ${data?.armed_count ?? 0} armados · ${data?.triggered_count ?? 0} gatilhos · ${pending.length} aguardando dados`}
         </span>
         <div onClick={(event) => event.stopPropagation()}>
           <Link href="/grafico-mtf" className="mr-3 inline-flex rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-300 hover:bg-blue-500/20" onKeyDown={(event) => event.stopPropagation()}>
@@ -1619,7 +1621,7 @@ function L3ConsolidatedCard({ refreshTick }: { refreshTick: number }) {
           <div className="flex flex-col gap-2 border-b border-[#1E2433] bg-[#0D0E13] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2 text-[11px] text-[#7D8494]">
               <GitMerge size={12} className="text-[#D6A84B]" />
-              Watchlist mantém os aprovados no perfil; Aprovados reúne somente Armados no MTF. Ordens bloqueadas.
+              Watchlist mantém os aprovados no perfil; Aprovados reúne Armados e Gatilhos no MTF. Ordens bloqueadas.
             </div>
           </div>
 
