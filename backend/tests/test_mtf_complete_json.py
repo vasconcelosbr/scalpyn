@@ -297,6 +297,11 @@ def test_consolidated_accepts_version_and_trigger_clock(raw):
     cfg = MTFChartConfig.model_validate(raw)
     identity = mtf_indicator_identity(cfg, uid)
     kwargs.update(cfg=cfg, indicator_identity=identity)
+    # This test isolates the 1h candle clock; the profile score must also
+    # remain valid instead of inheriting the shared fixture's 5m deadline.
+    deadline = (kwargs['now'] + timedelta(hours=1)).isoformat()
+    item['profile_score']['valid_until'] = deadline
+    row['analysis']['score']['valid_until'] = deadline
     kwargs["now"] += timedelta(minutes=30)
     row["analysis"].update(
         engine_version=cfg.schema_version,

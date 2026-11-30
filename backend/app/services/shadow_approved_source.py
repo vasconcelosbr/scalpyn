@@ -93,18 +93,26 @@ async def current_observation(db, *, user_id, symbol, observation_id):
             if datetime.fromisoformat(item["mtf"]["valid_until"]) <= datetime.now(timezone.utc):
                 break
             return item, display["analyses"][symbol]
+    for item in display['items']:
+        if item['symbol'] == symbol and item['mtf'].get('observation_id') == str(observation_id):
+            raise EntryCapturePending('SHADOW_SIGNAL_OBSERVATION_NO_LONGER_CURRENT', *item['mtf'].get('reason_codes', []))
     raise EntryCapturePending("SHADOW_SIGNAL_OBSERVATION_NO_LONGER_CURRENT")
 
 
-async def capture_one(db, *, user_id, symbol, observation_id, user_config):
+async def capture_one(db, *, user_id, symbol, observation_id, user_config, diagnostic=None):
     from .shadow_trade_service import _SyntheticDecision, _create_from_decision
+    def skipped(reason):
+        if diagnostic is not None:
+            diagnostic['reason'] = reason
     if not await admission(db, user_id=user_id, symbol=symbol, direction="SPOT", source=CONSOLIDATED):
+        skipped('ACTIVE_APPROVED_SHADOW' if await configured_source(db, user_id) == CONSOLIDATED else SOURCE_REPLACED)
         return None
     # A completed trade also consumes its immutable observation permanently.
     used = await db.scalar(select(ShadowTrade.id).where(
         ShadowTrade.user_id == user_id, ShadowTrade.mtf_observation_id == UUID(str(observation_id)),
     ).limit(1))
     if used:
+        skipped('OBSERVATION_ALREADY_CAPTURED')
         logger.info('SHADOW_CONSOLIDATED_SKIPPED user=%s symbol=%s reason=OBSERVATION_ALREADY_CAPTURED trade=%s',
                     user_id, symbol, used)
         return None
@@ -115,6 +123,7 @@ async def capture_one(db, *, user_id, symbol, observation_id, user_config):
         Profile.is_active.is_(True),
     ).with_for_update())
     if profile is None:
+        skipped('REFERENCE_PROFILE_UNAVAILABLE')
         logger.info('SHADOW_CONSOLIDATED_SKIPPED user=%s symbol=%s reason=REFERENCE_PROFILE_UNAVAILABLE', user_id, symbol)
         return None
     wl = await db.scalar(select(PipelineWatchlist).where(
@@ -133,15 +142,23 @@ async def capture_one(db, *, user_id, symbol, observation_id, user_config):
         PipelineWatchlist.market_mode == 'spot',
     )) if wl is not None else None
     if asset is None:
+        skipped('PARENT_ASSET_UNAVAILABLE')
         logger.info('SHADOW_CONSOLIDATED_SKIPPED user=%s symbol=%s reason=PARENT_ASSET_UNAVAILABLE', user_id, symbol)
         return None
     signal_status = item['mtf']['status']
     now = datetime.now(timezone.utc)
-    reference = await db.scalar(select(DecisionLog).where(
+    latest = await db.scalar(select(DecisionLog).where(
         DecisionLog.id == item.get("decision_id"), DecisionLog.user_id == user_id,
         DecisionLog.symbol == symbol, DecisionLog.profile_id == profile.id))
+    validate_reference(latest, user_id=user_id, symbol=symbol, item=item, profile=profile, now=now)
+    # Preserve the evaluation actually consumed by MTF. A later equivalent
+    # approval confirms admission but must not overwrite entry provenance.
+    reference_id = (analysis.get('score') or {}).get('decision_id') or item.get('decision_id')
+    reference = latest if str(reference_id) == str(item.get('decision_id')) else await db.scalar(select(DecisionLog).where(
+        DecisionLog.id == int(reference_id), DecisionLog.user_id == user_id,
+        DecisionLog.symbol == symbol, DecisionLog.profile_id == profile.id))
     metrics = validate_reference(reference, user_id=user_id, symbol=symbol,
-        item=item, profile=profile, now=now)
+        item={**item, 'decision_id': reference_id}, profile=profile, now=now)
     execution = metrics["l3_gate_v2"]["execution_contract"]
     version = (await db.execute(text("""
         SELECT pv.id, pv.score_engine_version_id, sev.config_hash AS score_hash
@@ -169,17 +186,21 @@ async def capture_one(db, *, user_id, symbol, observation_id, user_config):
     decision = _SyntheticDecision(user_id=user_id, symbol=symbol,
         created_at=reference.created_at, metrics=metrics)
     frozen_mtf = await progressive_config_snapshot(db, user_id, observation_id, analysis)
-    return await _create_from_decision(db, decision, f"L3_CONSOLIDATED_{signal_status}", user_config,
+    trade_id = await _create_from_decision(db, decision, f"L3_CONSOLIDATED_{signal_status}", user_config,
         source=CONSOLIDATED, lineage=lineage, mtf_observation_id=UUID(str(observation_id)),
         extra_config={"approved_source": CONSOLIDATED, **frozen_mtf, "l3_consolidated": {
             "entry_signal": signal_status, "source_asset_id": str(asset.id),
             "source_asset_watchlist_id": str(asset.watchlist_id),
-            "observation_id": str(observation_id), "reference_decision_id": item.get("decision_id"),
+            "observation_id": str(observation_id), "reference_decision_id": reference.id,
+            "latest_approval_decision_id": item.get("decision_id"),
             "mtf": deepcopy(item["mtf"]), "analysis": deepcopy(analysis),
             "candidate_profile_ids": item["candidate_profile_ids"],
             "candidate_profile_names": item["candidate_profile_names"],
             "executable": False, "execution_authority": False,
         }})
+    if trade_id is None:
+        skipped('SHADOW_WRITER_DECLINED')
+    return trade_id
 
 
 async def capture_approved_shadows(user_id, user_config):

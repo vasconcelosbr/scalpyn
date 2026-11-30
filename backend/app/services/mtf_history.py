@@ -1,4 +1,4 @@
-"""Observation-only evidence. No execution or Shadow admission dependencies."""
+"""Immutable observation evidence; committed signals notify a separate Shadow consumer."""
 from datetime import datetime, timezone, timedelta
 from uuid import UUID, uuid4
 import json
@@ -183,7 +183,20 @@ async def capture(db, uid, wid, member, scheduled_at):
         await db.execute(text('''INSERT INTO mtf_history_outcomes(observation_id,horizon_minutes,due_at)
             VALUES(:id,:h,:due) ON CONFLICT DO NOTHING'''),
             {'id': oid, 'h': horizon, 'due': observed+timedelta(minutes=horizon)})
+    from .shadow_observation_jobs import record as record_shadow_request
+    queued = await record_shadow_request(db, observation_id=oid, user_id=uid, watchlist_id=wid,
+        symbol=member['symbol'], payload=payload, cfg=cfg)
     await db.commit()
+    if queued:
+        # Publishing is best effort after durability; the independent dispatcher
+        # recovers a failed broker call without recalculating the observation.
+        from .shadow_observation_jobs import dispatch_pending
+        try:
+            await dispatch_pending(db, [oid])
+        except Exception:
+            import logging
+            await db.rollback()
+            logging.getLogger(__name__).exception('SHADOW_OBSERVATION_PUBLISH_PENDING observation=%s', oid)
     return True
 
 

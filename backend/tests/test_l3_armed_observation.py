@@ -48,12 +48,30 @@ def test_current_status_is_preserved_with_same_profile_score_evaluation(state):
     assert service.reading(item,row,**kwargs)['status'] == state
 
 
-def test_new_profile_decision_invalidates_old_mtf_state():
+def test_equivalent_profile_refresh_preserves_current_mtf_state():
     _,_,_,item,row,kwargs = context()
     item['profile_score']['decision_id'] = 'new'
     result = service.reading(item,row,**kwargs)
+    assert result['status'] == 'ARMED'
+    assert row['analysis']['score']['decision_id'] == 'decision'
+
+
+@pytest.mark.parametrize('field,value', [('total',61), ('matrix_hash','changed'),
+    ('profile_hash','changed'), ('watchlist_id','changed'), ('gate_passed',False),
+    ('gates',[{'section':'filters','configuration':{},'passed':False}]),
+    ('valid_until',NOW.isoformat())])
+def test_semantic_or_expired_score_change_invalidates_observation(field,value):
+    _,_,_,item,row,kwargs = context()
+    item['profile_score'].update(decision_id='new', **{field:value})
+    result = service.reading(item,row,**kwargs)
     assert result['status'] is None
     assert 'PROFILE_SCORE_EVALUATION_CHANGED' in result['reason_codes']
+
+
+def test_refresh_cannot_extend_original_score_deadline():
+    _,_,_,item,row,kwargs = context()
+    row['analysis']['score']['valid_until'] = NOW.isoformat()
+    assert service.reading(item,row,**kwargs)['status'] is None
 
 
 @pytest.mark.parametrize('change,reason', [
