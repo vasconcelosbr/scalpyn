@@ -3576,6 +3576,33 @@
         }
       ],
       "description": "Profile blocks use canonical liquidity, book snapshot and strict RVOL identities; freshness stays editable and invalid sources remain unavailable."
+    },
+    {
+      "id": "profile-declared-book-snapshot",
+      "description": "Book depth veto captures genuine Gate snapshot on demand, bounded and reused within an evaluation; never relabels candle metadata.",
+      "files": [
+        {
+          "path": "backend/app/services/profile_book_inputs.py",
+          "contains_all": [
+            "PROFILE_DECLARED_BOOK_SNAPSHOT",
+            "bounded_map",
+            "fetch_raw_orderbook"
+          ]
+        },
+        {
+          "path": "backend/app/services/block_condition_timeframe.py",
+          "contains_all": [
+            "prepare_profile_book_inputs"
+          ]
+        },
+        {
+          "path": "backend/tests/test_profile_block_producer_identities.py",
+          "contains_all": [
+            "test_declared_book_fetches_real_gate_snapshot_once_and_preserves_other_sources",
+            "test_declared_book_failure_never_relabels_candle_metadata"
+          ]
+        }
+      ]
     }
   ]
 }
