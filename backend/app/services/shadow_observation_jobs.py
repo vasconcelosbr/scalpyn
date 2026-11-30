@@ -50,8 +50,17 @@ async def dispatch_pending(db, observation_ids=None):
         await db.execute(text('UPDATE shadow_observation_jobs SET dispatched_at=now() WHERE observation_id=:id'), {'id':oid})
     await db.commit()
     from ..tasks.task_dispatch import enqueue
-    for oid in rows:
-        enqueue(TASK, dedup_key='shadow-observation:'+str(oid), ttl_seconds=lease_seconds(), args=(str(oid),))
+    for index, oid in enumerate(rows):
+        try:
+            enqueue(TASK, dedup_key='shadow-observation:'+str(oid), ttl_seconds=lease_seconds(), args=(str(oid),))
+        except Exception:
+            # Known publish failures need not wait for the lost-message lease.
+            # Keep already published jobs leased; retry only the unsent tail.
+            await db.execute(text('''UPDATE shadow_observation_jobs SET dispatched_at=NULL
+                WHERE observation_id=ANY(CAST(:ids AS uuid[])) AND status='PENDING' '''),
+                {'ids':rows[index:]})
+            await db.commit()
+            raise
     return len(rows)
 
 

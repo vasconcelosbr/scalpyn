@@ -159,6 +159,11 @@ def test_failed_broker_publish_recovers_committed_lease(store, monkeypatch):
         with pytest.raises(RuntimeError): asyncio.run(jobs.dispatch_pending(Adapter(db)))
     enqueue.side_effect=None
     with store() as db:
+        assert db.scalar(sa.text('SELECT dispatched_at FROM shadow_observation_jobs')) is None
+        assert asyncio.run(jobs.dispatch_pending(Adapter(db))) == 1
+    # Simulate a successful publish whose consumer disappeared. The durable
+    # lease recovers it; ordinary concurrent dispatchers do not republish.
+    with store() as db:
         assert db.scalar(sa.text('SELECT dispatched_at FROM shadow_observation_jobs')) is not None
         assert asyncio.run(jobs.dispatch_pending(Adapter(db))) == 0
         db.execute(sa.text("UPDATE shadow_observation_jobs SET dispatched_at=now()-interval '1 hour'"));db.commit()
