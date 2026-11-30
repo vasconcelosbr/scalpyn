@@ -66,6 +66,12 @@ function validateIndicator(
       `${id} exige período ${contract.fixedPeriod}`,
     ));
   }
+  if (contract.requiresPeriod && (!Number.isInteger(condition.period) || Number(condition.period) <= 0)) {
+    issues.push(issue("INDICATOR_PERIOD_REQUIRED", `${path.replace(/\.(field|indicator|left|right)$/, "")}.period`, `${id} exige o período configurado do ADX usado em DI+ e DI-`));
+  }
+  if (contract.requiresPeriod && !condition.timeframe) {
+    issues.push(issue("TIMEFRAME_REQUIRED", `${path.replace(/\.(field|indicator|left|right)$/, "")}.timeframe`, `${id} exige timeframe`));
+  }
   return issues;
 }
 

@@ -173,3 +173,32 @@ def test_request_bound_rsi6_uses_closed_contiguous_m1_candles_and_rejects_bad_in
         bad[-1][key] = value
         assert closed_block_rsi6_candidate(bad, cfg, {}, now=NOW, required=30) is None
     assert closed_block_rsi6_candidate(rows[1:], cfg, {}, now=NOW, required=30) is None
+
+
+@pytest.mark.parametrize('period', [None, 0, -1, True, 1.5])
+def test_di_trend_save_rejects_missing_or_invalid_period(period):
+    from app.services.profile_config_validation import validate_profile_config
+    config = profile([condition('di_trend', '5m', period=period, type='boolean', operator='is_true', value=True)])
+    assert any(e['code']=='INDICATOR_PERIOD_REQUIRED' for e in validate_profile_execution_structure(config))
+    with pytest.raises(ValueError, match='DI_TREND_IDENTITY_INVALID'):
+        validate_profile_config(config)
+
+
+@pytest.mark.parametrize('wanted', [True, False])
+@pytest.mark.parametrize('plus,minus', [(20, 10), (10, 20), (10, 10)])
+def test_di_trend_exact_period_boolean_block_and_no_rule_changes(wanted, plus, minus):
+    from app.services.profile_config_validation import validate_profile_config
+    c=condition('di_trend', '5m', period=17, type='boolean', operator='is_true' if wanted else 'is_false', value=wanted)
+    cfg=profile([c]);original=deepcopy(cfg)
+    assert validate_profile_execution_structure(cfg)==[]
+    assert validate_profile_config(cfg)['block_rules']==cfg['block_rules']
+    asset={'symbol':'TEST_USDT','_merged_indicators':SimpleNamespace(candidates=[candidate('di_plus','5m',plus,period=17),candidate('di_minus','5m',minus,period=17)])}
+    result=build_authorization_contract(asset=asset,profile_config=cfg,legacy_decision='ALLOW',evaluated_at=NOW,profile_id='fixture',profile_name='fixture',profile_version=NOW)
+    check=result['feature_evaluations'][0]
+    assert check['reason_codes']==[]
+    assert check['actual'] is (plus>minus)
+    assert result['authorization_status']==('STRATEGY_BLOCK' if (plus>minus)==wanted else 'ALLOW')
+    assert cfg==original
+    cfg['block_rules']['blocks'][0]['conditions'][0]['period']=18
+    mismatched=build_authorization_contract(asset=asset,profile_config=cfg,legacy_decision='ALLOW',evaluated_at=NOW,profile_id='fixture',profile_name='fixture',profile_version=NOW)
+    assert 'PERIOD_MISMATCH' in mismatched['feature_evaluations'][0]['reason_codes']

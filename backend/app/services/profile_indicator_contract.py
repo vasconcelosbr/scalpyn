@@ -189,7 +189,7 @@ def validate_profile_execution_structure(
     require_sections: bool = False,
 ) -> List[Dict[str, str]]:
     """Return every structural error with an exact JSON path."""
-    errors: List[Dict[str, str]] = []
+    errors: List[Dict[str, str]] = [{**e, "path": f"{path}.{e['path']}"} for e in validate_di_trend_identity(profile)]
     for section in ("filters", "signals", "entry_triggers"):
         value = profile.get(section)
         section_path = f"{path}.{section}"
@@ -229,4 +229,24 @@ def validate_profile_execution_structure(
                     errors.extend(_validate_condition(block, "block_rules", current_path))
                 else:
                     errors.append(_issue("CONDITIONS_ARRAY_REQUIRED", f"{current_path}.conditions", "conditions must be an array"))
+    return errors
+
+
+def validate_di_trend_identity(config):
+    """DI_TREND_PERIOD_IDENTITY: boolean DI inherits the ADX candle period."""
+    errors = []
+    def visit(value, path):
+        if isinstance(value, dict):
+            if (value.get('indicator') or value.get('field')) == 'di_trend':
+                period = value.get('period')
+                if not isinstance(period, int) or isinstance(period, bool) or period <= 0:
+                    errors.append(_issue('INDICATOR_PERIOD_REQUIRED', path + '.period',
+                                         'di_trend exige o período configurado do ADX usado em DI+ e DI-'))
+                if value.get('timeframe') not in VALID_TIMEFRAMES:
+                    errors.append(_issue('TIMEFRAME_REQUIRED', path + '.timeframe', 'di_trend exige timeframe'))
+            for key, child in value.items(): visit(child, path + '.' + key)
+        elif isinstance(value, list):
+            for index, child in enumerate(value): visit(child, f'{path}[{index}]')
+    for section in ('filters', 'signals', 'entry_triggers', 'block_rules'):
+        visit(config.get(section), section)
     return errors

@@ -50,6 +50,10 @@ export function classifySkip(item: { status: string; reason?: string | null; cur
       expectedOverride: 'bloco anterior já rejeitou',
     };
   }
+  if (reason?.split(',').some(code => ['PERIOD_MISMATCH', 'TIMEFRAME_MISMATCH', 'INDICATOR_PERIOD_REQUIRED'].includes(code))) {
+    return { kind: 'invalid', label: 'CONFIGURAÇÃO INCOMPATÍVEL',
+      cls: 'border-[#78350F]/40 bg-[#1A1205] text-[#FCD34D]', currentText: inputReasonLabel(reason) };
+  }
   if (reason === 'indicator_invalid_value') {
     return {
       kind: 'invalid',
@@ -73,13 +77,16 @@ export function classifySkip(item: { status: string; reason?: string | null; cur
 
 export function inputReasonLabel(reason?: string | null): string {
   const labels: Record<string, string> = {
+    PERIOD_MISMATCH: 'Período da regra ausente ou diferente do indicador calculado',
+    TIMEFRAME_MISMATCH: 'Timeframe da regra diferente do indicador calculado',
+    INDICATOR_PERIOD_REQUIRED: 'Informe o período do ADX usado em DI+ e DI-',
     indicator_identity_mismatch: 'Origem ou parâmetros incompatíveis com a regra',
     indicator_stale: 'Dados vencidos para a validade configurada',
     indicator_candle_not_closed: 'Candle ainda não fechado',
     indicator_invalid_value: 'Valor inválido',
     indicator_not_available: 'Indicador ausente no timeframe solicitado',
   };
-  return labels[reason || ''] || 'Avaliação indisponível; consulte as condições';
+  return reason?.split(',').map(code => labels[code]).filter(Boolean).join('; ') || 'Avaliação indisponível; consulte as condições';
 }
 
 export function ConditionInputDetails({ item }: { item: EvaluationTraceItem }) {

@@ -9,6 +9,7 @@ import { ConditionBuilder, NumericInput } from "./ConditionBuilder";
 import {
   BREAKOUT_REFERENCE_WINDOWS,
   PROFILE_PERIOD_DEFAULTS,
+  STRATEGY_PROFILE_INDICATOR_MAP,
   indicatorOptionsForSection,
   optionsWithUnsupportedIndicator,
 } from "@/lib/indicatorCatalog";
@@ -20,6 +21,7 @@ import {
   prepareProfileBlockRuleIdentities,
   profileTemporalIdentity,
   profileSourcePoliciesForEditor,
+  withProfileCalculationIdentities,
   withoutProfileFeatureIdentity,
 } from "@/lib/profileConditionState";
 import { formatPreflightIssue, validateExecutionSections } from "@/lib/profileImportPreflight";
@@ -170,6 +172,7 @@ const DEFAULT_CONFIG = {
 // ─────────────────────────────────────────────────────────────────────────────
 export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBuilderProps) {
   const { config: spotEngineConfig } = useConfig("spot_engine");
+  const { config: indicatorConfig } = useConfig("indicators");
   const [activeTab, setActiveTab]   = useState<ActiveTab>("filters");
   const [config, setConfig]         = useState<typeof DEFAULT_CONFIG>(DEFAULT_CONFIG);
   const [overwrite, setOverwrite]   = useState(false);
@@ -323,7 +326,10 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
 
   // ── Apply ──────────────────────────────────────────────────────────────────
   const applyChanges = async () => {
-    const structuralIssues = validateExecutionSections(config, "config", true);
+    // Calculation identity is completed from governed config before its final validation.
+    const structuralIssues = validateExecutionSections(config, "config", true).filter(
+      issue => !["INDICATOR_PERIOD_REQUIRED", "TIMEFRAME_REQUIRED"].includes(issue.code),
+    );
     if (structuralIssues.length > 0) {
       alert(`Configuração incompatível:\n${structuralIssues.slice(0, 8).map(formatPreflightIssue).join("\n")}`);
       return;
@@ -418,14 +424,18 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
           "universe_filter", "primary_filter", "score_engine",
         ].includes(String(profile.profile_role || ""));
         let configForSave = { config: cfg, issues: [] as string[] };
+        const policies = withProfileCalculationIdentities(profileSourcePoliciesForEditor(spotEngineConfig, profile.profile_type, profile.profile_role, cfg), indicatorConfig);
         if (requiresEntryFeatureIdentity) {
-          const policies = profileSourcePoliciesForEditor(spotEngineConfig, profile.profile_type, profile.profile_role, cfg);
           for (const prepare of [prepareProfileFilterIdentities, prepareProfileSignalIdentities,
-            prepareProfileEntryTriggerIdentities, prepareProfileBlockRuleIdentities]) {
+            prepareProfileEntryTriggerIdentities]) {
             const prepared = prepare(configForSave.config, policies, profile.config);
             configForSave = { config: prepared.config, issues: [...configForSave.issues, ...prepared.issues] };
           }
         }
+        const preparedBlocks = prepareProfileBlockRuleIdentities(configForSave.config, policies, profile.config);
+        configForSave = { config: preparedBlocks.config, issues: [...configForSave.issues, ...preparedBlocks.issues] };
+        const identityIssues = validateExecutionSections(configForSave.config, "config", true);
+        if (identityIssues.length) throw new Error(identityIssues.map(formatPreflightIssue).join("\n"));
         if (configForSave.issues.length > 0) {
           throw new Error(
             `Identidade de fonte incompleta: ${configForSave.issues.join(", ")}`,
@@ -666,7 +676,7 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
                                   <option key={i.value} value={i.value}>{i.label}</option>
                                 ))}
                               </select>
-                              {PROFILE_PERIOD_DEFAULTS[condition.left || ""] !== undefined && (
+                              {(PROFILE_PERIOD_DEFAULTS[condition.left || ""] !== undefined || STRATEGY_PROFILE_INDICATOR_MAP.get(condition.left || "")?.requiresPeriod) && (
                                 <input
                                   type="number"
                                   className="input h-8 w-20 text-[12px] font-mono text-center"
@@ -675,8 +685,8 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
                                     const v = parseInt(e.target.value, 10);
                                     updateBlockCondition(block.id, condition.id, { period: isNaN(v) ? undefined : v });
                                   }}
-                                  placeholder={`P:${PROFILE_PERIOD_DEFAULTS[condition.left || ""]}`}
-                                  title={`Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.left || ""]})`}
+                                  placeholder={PROFILE_PERIOD_DEFAULTS[condition.left || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[condition.left || ""]}`}
+                                  title={PROFILE_PERIOD_DEFAULTS[condition.left || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.left || ""]})`}
                                 />
                               )}
                               <select
@@ -734,6 +744,7 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
                                   <option key={i.value} value={i.value}>{i.label}</option>
                                 ))}
                               </select>
+                              {STRATEGY_PROFILE_INDICATOR_MAP.get(condition.indicator || "")?.requiresPeriod && <input type="number" min={1} step={1} className="input h-8 w-20 text-[12px]" aria-label="Período DI Trend" value={condition.period ?? ""} placeholder="Período ADX" onChange={e => updateBlockCondition(block.id, condition.id, { period: e.target.value ? Number(e.target.value) : undefined })}/>}
                               <select
                                 className="input h-8 text-[12px] w-24"
                                 value={condition.operator === "is_false" ? "false" : "true"}
@@ -786,7 +797,7 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
                                       ))}
                                     </select>
                                   )}
-                                  {PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] !== undefined && (
+                                  {(PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] !== undefined || STRATEGY_PROFILE_INDICATOR_MAP.get(condition.indicator || "")?.requiresPeriod) && (
                                 <input
                                   type="number"
                                   className="input h-8 w-20 text-[12px] font-mono text-center"
@@ -795,8 +806,8 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
                                     const v = parseInt(e.target.value, 10);
                                     updateBlockCondition(block.id, condition.id, { period: isNaN(v) ? undefined : v });
                                   }}
-                                  placeholder={`P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
-                                  title={`Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
+                                  placeholder={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
+                                  title={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
                                 />
                                   )}
                                   <select
@@ -1113,7 +1124,7 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
                     )}
 
                     {/* Period override */}
-                    {trig.type !== "comparison" && PROFILE_PERIOD_DEFAULTS[trig.indicator || ""] !== undefined && (
+                    {trig.type !== "comparison" && (PROFILE_PERIOD_DEFAULTS[trig.indicator || ""] !== undefined || STRATEGY_PROFILE_INDICATOR_MAP.get(trig.indicator || "")?.requiresPeriod) && (
                       <input
                         type="number"
                         min={1}
@@ -1123,8 +1134,8 @@ export function BulkProfileBuilder({ selectedProfiles, onClose }: BulkProfileBui
                           const v = parseInt(e.target.value, 10);
                           updateTrigger(trig.id, "period", isNaN(v) ? undefined : v);
                         }}
-                        placeholder={`P:${PROFILE_PERIOD_DEFAULTS[trig.indicator || ""]}`}
-                        title={`Period (default: ${PROFILE_PERIOD_DEFAULTS[trig.indicator || ""]})`}
+                        placeholder={PROFILE_PERIOD_DEFAULTS[trig.indicator || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[trig.indicator || ""]}`}
+                        title={PROFILE_PERIOD_DEFAULTS[trig.indicator || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[trig.indicator || ""]})`}
                       />
                     )}
 

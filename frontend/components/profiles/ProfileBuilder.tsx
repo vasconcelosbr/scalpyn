@@ -555,7 +555,10 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
 
   const handleSave = async () => {
     if (!name.trim()) { alert("Profile name is required"); return; }
-    const structuralIssues = validateExecutionSections(config, "config", true);
+    // Calculation identity is completed from governed config before its final validation.
+    const structuralIssues = validateExecutionSections(config, "config", true).filter(
+      issue => !["INDICATOR_PERIOD_REQUIRED", "TIMEFRAME_REQUIRED"].includes(issue.code),
+    );
     if (structuralIssues.length > 0) {
       alert(`Configuração incompatível:\n${structuralIssues.slice(0, 8).map(formatPreflightIssue).join("\n")}`);
       return;
@@ -611,6 +614,11 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
       return;
     }
     configForSave = preparedBlocks.config;
+    const identityIssues = validateExecutionSections(configForSave, "config", true);
+    if (identityIssues.length) {
+      alert(`Configuração incompatível:\n${identityIssues.map(formatPreflightIssue).join("\n")}`);
+      return;
+    }
     setSaving(true);
     const profileData = {
       name,
@@ -1535,7 +1543,7 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                     <option key={indicator.value} value={indicator.value}>{indicator.label}</option>
                                   ))}
                                 </select>
-                                {PROFILE_PERIOD_DEFAULTS[condition.left || ""] !== undefined && (
+                                {(PROFILE_PERIOD_DEFAULTS[condition.left || ""] !== undefined || STRATEGY_PROFILE_INDICATOR_MAP.get(condition.left || "")?.requiresPeriod) && (
                                   <input
                                     type="number"
                                     className="input h-8 w-20 text-[12px] font-mono text-center"
@@ -1544,8 +1552,8 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                       const v = parseInt(e.target.value, 10);
                                       updateBlockCondition(block.id, condition.id, { period: isNaN(v) ? undefined : v });
                                     }}
-                                    placeholder={`P:${PROFILE_PERIOD_DEFAULTS[condition.left || ""]}`}
-                                    title={`Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.left || ""]})`}
+                                    placeholder={PROFILE_PERIOD_DEFAULTS[condition.left || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[condition.left || ""]}`}
+                                    title={PROFILE_PERIOD_DEFAULTS[condition.left || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.left || ""]})`}
                                   />
                                 )}
                                 <select
@@ -1603,7 +1611,7 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                     <option key={indicator.value} value={indicator.value}>{indicator.label}</option>
                                   ))}
                                 </select>
-                                {PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] !== undefined && (
+                                {(PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] !== undefined || STRATEGY_PROFILE_INDICATOR_MAP.get(condition.indicator || "")?.requiresPeriod) && (
                                   <input
                                     type="number"
                                     className="input h-8 w-20 text-[12px] font-mono text-center"
@@ -1612,8 +1620,8 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                       const v = parseInt(e.target.value, 10);
                                       updateBlockCondition(block.id, condition.id, { period: isNaN(v) ? undefined : v });
                                     }}
-                                    placeholder={`P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
-                                    title={`Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
+                                    placeholder={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
+                                    title={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
                                   />
                                 )}
                                 <select
@@ -1681,7 +1689,7 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                         ))}
                                       </select>
                                     )}
-                                    {PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] !== undefined && (
+                                    {(PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] !== undefined || STRATEGY_PROFILE_INDICATOR_MAP.get(condition.indicator || "")?.requiresPeriod) && (
                                   <input
                                     type="number"
                                     className="input h-8 w-20 text-[12px] font-mono text-center"
@@ -1690,8 +1698,8 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                                       const v = parseInt(e.target.value, 10);
                                       updateBlockCondition(block.id, condition.id, { period: isNaN(v) ? undefined : v });
                                     }}
-                                    placeholder={`P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
-                                    title={`Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
+                                    placeholder={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]}`}
+                                    title={PROFILE_PERIOD_DEFAULTS[condition.indicator || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[condition.indicator || ""]})`}
                                   />
                                     )}
                                     <select
@@ -2036,7 +2044,7 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                       </select>
                     )}
                     {/* Period override */}
-                    {trig.type !== "comparison" && PROFILE_PERIOD_DEFAULTS[trig.indicator || ""] !== undefined && (
+                    {trig.type !== "comparison" && (PROFILE_PERIOD_DEFAULTS[trig.indicator || ""] !== undefined || STRATEGY_PROFILE_INDICATOR_MAP.get(trig.indicator || "")?.requiresPeriod) && (
                       <input
                         type="number"
                         min={1}
@@ -2046,8 +2054,8 @@ export function ProfileBuilder({ profile, onSave, onCancel, onProfileStatusChang
                           const v = parseInt(e.target.value, 10);
                           updateTrigger(trig.id, "period", isNaN(v) ? undefined : v);
                         }}
-                        placeholder={`P:${PROFILE_PERIOD_DEFAULTS[trig.indicator || ""]}`}
-                        title={`Period (default: ${PROFILE_PERIOD_DEFAULTS[trig.indicator || ""]})`}
+                        placeholder={PROFILE_PERIOD_DEFAULTS[trig.indicator || ""] == null ? "Período ADX" : `P:${PROFILE_PERIOD_DEFAULTS[trig.indicator || ""]}`}
+                        title={PROFILE_PERIOD_DEFAULTS[trig.indicator || ""] == null ? "Período do ADX usado em DI+ e DI-" : `Period (default: ${PROFILE_PERIOD_DEFAULTS[trig.indicator || ""]})`}
                       />
                     )}
                     <label className="flex items-center gap-1.5 text-[12px] cursor-pointer">

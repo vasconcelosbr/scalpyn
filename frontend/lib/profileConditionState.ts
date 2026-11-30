@@ -252,7 +252,10 @@ export function profileBooleanSelection(condition: Record<string, any>): string 
 /** Calculation defaults come from the same editable config as FeatureEngine. */
 export function withProfileCalculationIdentities(policies: ProfileSourcePolicies, indicators: Record<string, any>): ProfileSourcePolicies {
   const identities: Record<string, any> = {};
-  if (indicators.adx?.period) identities.adx_slope_3 = { period: indicators.adx.period };
+  if (indicators.adx?.period) {
+    identities.adx_slope_3 = { period: indicators.adx.period };
+    identities.di_trend = { period: indicators.adx.period };
+  }
   if (indicators.macd?.fast && indicators.macd?.slow && indicators.macd?.signal) {
     identities.macd_hist_slope_3 = { period: indicators.macd.fast, parameters: {
       fast: indicators.macd.fast, slow: indicators.macd.slow, signal: indicators.macd.signal,
@@ -386,7 +389,7 @@ function conditionIdentity(
     const catalog = STRATEGY_PROFILE_INDICATOR_MAP.get(indicator);
     const calculation = (policy.calculation_identities as Record<string, any> | undefined)?.[indicator];
     if (policy.calculation_identities && !calculation
-      && ["adx_slope_3", "macd_hist_slope_3", "bb_upper_distance_pct"].includes(indicator)
+      && ["adx_slope_3", "macd_hist_slope_3", "bb_upper_distance_pct", "di_trend"].includes(indicator)
       && condition.period == null) issues.push(`${path}.calculation_config`);
     // Only an explicit producer contract permits removing saved identity.
     // Missing UI defaults do not invalidate MACD/VWAP parameters or slope periods.
@@ -399,6 +402,8 @@ function conditionIdentity(
       const configuredPeriod = (comparisonOperand === "right" ? undefined : condition.period)
         ?? reference.period ?? catalog?.fixedPeriod ?? calculation?.period ?? catalog?.defaultPeriod;
       if (configuredPeriod !== undefined) reference.period = configuredPeriod;
+      if (catalog?.requiresPeriod && (!Number.isInteger(reference.period) || reference.period <= 0)) issues.push(`${path}.period`);
+      if (indicator === "di_trend" && calculation?.period != null && reference.period !== calculation.period) issues.push(`${path}.period_incompatible_with_adx`);
       const configuredParameters = (comparisonOperand === "right" ? undefined : condition.parameters)
         ?? reference.parameters ?? calculation?.parameters ?? catalog?.defaultParameters;
       if (configuredParameters !== undefined) reference.parameters = configuredParameters;
@@ -555,7 +560,7 @@ function _needsIdentityBackfill(condition: Record<string, any>): boolean {
   const indicator = String(condition.indicator || condition.field || "");
   const catalog = STRATEGY_PROFILE_INDICATOR_MAP.get(indicator);
   if (!catalog) return false;
-  if (condition.period == null && (catalog.fixedPeriod !== undefined || catalog.defaultPeriod !== undefined)) {
+  if (condition.period == null && (catalog.requiresPeriod || catalog.fixedPeriod !== undefined || catalog.defaultPeriod !== undefined)) {
     return true;
   }
   if (catalog.calculationIdentity === "indicator_name"

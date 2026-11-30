@@ -1090,6 +1090,10 @@ def _validate_feature_reference(reference: dict, *, required: bool) -> list[str]
         if reference.get("snapshot") is not True and reference.get("window_seconds") is None:
             errors.append("SNAPSHOT_OR_WINDOW_REQUIRED")
     elif source == "ohlcv":
+        if (reference.get("indicator") or reference.get("field")) == "di_trend":
+            period = reference.get("period")
+            if not isinstance(period, int) or isinstance(period, bool) or period <= 0:
+                errors.append("INDICATOR_PERIOD_REQUIRED")
         if not reference.get("timeframe"):
             errors.append("TIMEFRAME_REQUIRED")
         if reference.get("window_seconds") is not None:
