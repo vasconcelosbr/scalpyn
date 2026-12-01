@@ -38,6 +38,8 @@ async def evaluation(db, uid, symbol, profile_id=None):
     elif job:
         result['state'] = {'RUNNING':'calculating','UNAVAILABLE':'source_unavailable',
                            'CANCELLED':'expired','COMPLETE':'source_unavailable'}.get(job['status'],'pending')
+        if job['error'] == 'PROFILE_DATA_PENDING':
+            result['state'] = 'source_unavailable'
         if job['error']:
             result['reason_codes'] = [*result['reason_codes'],job['error']]
     return result
