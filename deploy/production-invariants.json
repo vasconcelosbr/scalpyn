@@ -486,6 +486,8 @@
             "test_expired_data_is_separate_even_when_last_value_tripped_rule",
             "test_skipped_blocks_remain_visible_without_fabricated_readings_or_decision_changes",
             "test_individual_freshness_and_reasons_survive_awaiting_data_api",
+            "test_complete_rule_diagnostics_preserve_decision_and_authorization_ttl",
+            "test_diagnostic_failure_cannot_change_block_decision",
             "test_global_rules_score_and_shadow_contract_are_not_profile_vetoes",
             "test_configured_required_predicate_replay_blocks_below_and_passes_at_boundary"
           ]
@@ -1446,6 +1448,7 @@
             "FEATURE_TTL_EXPIRED",
             "PROVIDER_POLICY_MISMATCH",
             "PROVENANCE_RESOLVER_VERSION",
+            "L3_COMPLETE_RULE_DIAGNOSTICS",
             "FEATURE_PROVENANCE_AMBIGUOUS",
             "resolved_operands",
             "NOT_NEEDED_FOR_BOOLEAN_RESULT",

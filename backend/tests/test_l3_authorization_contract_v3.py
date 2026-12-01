@@ -74,6 +74,23 @@ def test_same_logical_name_keeps_ohlcv_and_live_candidates_separate():
     assert {c["actual"] for c in taker} == {0.21, 0.576241}
 
 
+@pytest.mark.parametrize('section', ['filters', 'signals', 'entry_triggers'])
+def test_diagnostic_missing_after_or_pass_never_changes_allow(section):
+    condition = {'id':'rsi', 'indicator':'rsi', 'operator':'>', 'value':50,
+        'source':'ohlcv', 'source_provider':'gate_io_candles', 'provider_policy_id':'provider-policy-v1',
+        'timeframe':'5m', 'period':14, 'candle_policy':'CLOSED_ONLY', 'max_age_seconds':360, 'required':True}
+    profile = {name: {'logic':'AND', 'conditions':[]} for name in ['filters','signals','entry_triggers']}
+    profile['block_rules'] = {'blocks':[]}
+    profile[section] = {'logic':'OR', 'conditions':[condition, {**condition, 'id':'missing', 'indicator':'adx'}]}
+    result = build_authorization_contract(asset=_asset(), profile_config=profile, legacy_decision='ALLOW',
+        evaluated_at=NOW, profile_id='profile', profile_name='M5', profile_version=NOW, watchlist_id='watchlist')
+    assert result['authorization_status'] == result['contract_technical_decision'] == result['final_decision'] == 'ALLOW'
+    assert result['valid'] is True
+    assert result['sections'][section]['conditions'][1]['status'] == 'NOT_NEEDED_FOR_BOOLEAN_RESULT'
+    assert result['diagnostic_evaluations'][1]['status'] == 'CONTRACT_REJECT'
+    assert result['diagnostic_evaluations'][1]['reason_codes']
+
+
 def test_exact_live_window_and_ohlcv_timeframe_period_are_resolved():
     profile = {
         "default_timeframe": "5m",

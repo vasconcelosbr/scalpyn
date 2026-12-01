@@ -30,6 +30,7 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
             'l3_authorization_contract_v3': {
                 'lineage':{'profile_id':str(profile)}, 'evaluated_at':at.isoformat(),
                 'sections':{'block_rules':{'blocks':[]}},
+                'diagnostic_evaluations':[{'condition_id':str(id),'status':'PASS','actual':id}],
                 'profile_execution_contract':{'profile_projection_hash':str(id)}}}
         db.execute(sa.text('''INSERT INTO decisions_log VALUES
             (:id,:u,:p,:s,:at,:event,:score,CAST(:m AS jsonb))'''),
@@ -61,7 +62,10 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
         .order_by(DecisionLog.profile_id,DecisionLog.symbol,DecisionLog.created_at.desc(),DecisionLog.id.desc()))
     old={r['id']:dict(r) for r in db.execute(legacy).mappings()}
     new={r['id']:dict(r) for r in db.execute(stmt).mappings()}
-    assert new==old and set(new)=={2,3,5}
+    assert {key:{k:v for k,v in row.items() if k != 'diagnostic_evaluations'}
+            for key,row in new.items()}==old and set(new)=={2,3,5}
+    assert new[2]['diagnostic_evaluations'] is None
+    assert new[5]['diagnostic_evaluations'] == [{'condition_id':'5','status':'PASS','actual':5}]
     assert new[2]['lineage'] is None and new[2]['sections'] is None
     assert new[5]['score_provenance'] == {'matrix_hash': '5', 'available': True}
     assert new[5]['score_components'] == {'momentum': 5}

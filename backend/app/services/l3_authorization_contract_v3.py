@@ -1738,6 +1738,48 @@ def _evaluate_blocks(
     }
 
 
+def _complete_rule_diagnostics(profile_config: dict, registry: list[dict], market_scope: dict) -> list[dict]:
+    """L3_COMPLETE_RULE_DIAGNOSTICS: evaluate every enabled predicate for display.
+
+    Uses the exact same frozen registry and evaluator as the decision. These
+    observations never enter decision sections, reasons or authorization TTL.
+    """
+    results = []
+
+    def evaluate(conditions, *, section, rule_id=None, logic="AND", required=False):
+        for condition in conditions:
+            if condition.get("enabled", True) is False:
+                continue
+            try:
+                item = _evaluate_condition(
+                    condition, registry, market_scope, section=section,
+                    rule_id=rule_id, rule_logic=str(logic or "AND").upper(),
+                    required_default=required,
+                )
+            except Exception as exc:
+                # Diagnostic failure must not change an already-made decision.
+                item = {"section": section, "rule_id": rule_id,
+                        "condition_id": condition.get("id") or condition.get("condition_id"),
+                        "indicator": condition.get("indicator") or condition.get("field"),
+                        "operator": condition.get("operator"),
+                        "expected": {k: condition[k] for k in ("value", "min", "max") if k in condition},
+                        "actual": None, "status": "CONTRACT_REJECT",
+                        "reason_codes": [f"DIAGNOSTIC_EVALUATION_ERROR:{type(exc).__name__}"]}
+            results.append({**item, "display_only": True})
+
+    for name in ("filters", "signals", "entry_triggers"):
+        section = profile_config.get(name) or {}
+        evaluate(section.get("conditions") or [], section=name, logic=section.get("logic", "AND"))
+    for block in (profile_config.get("block_rules") or {}).get("blocks") or []:
+        if block.get("enabled", True) is False:
+            continue
+        conditions = block.get("conditions")
+        evaluate([block] if conditions is None else conditions, section="block_rules",
+                 rule_id=block.get("id") or block.get("rule_id") or block.get("name"),
+                 logic=block.get("logic", "AND"), required=True)
+    return results
+
+
 def _contract_reasons(sections: dict, blocks: dict) -> list[str]:
     reasons: list[str] = []
     for section in sections.values():
@@ -2055,6 +2097,8 @@ def build_authorization_contract(
             for condition in block.get("conditions") or []
         ],
         "sections": {**sections, "block_rules": blocks},
+        "diagnostic_evaluations": _complete_rule_diagnostics(
+            effective_profile_config or {}, registry, market_scope),
         "filters_audit": sections["filters"],
         "signals_audit": sections["signals"],
         "entry_triggers_audit": sections["entry_triggers"],
