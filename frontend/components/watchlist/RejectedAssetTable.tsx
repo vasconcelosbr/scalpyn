@@ -605,7 +605,7 @@ export function WatchlistDecisionTable({
                           {item.status === "awaiting_data" && (
                             <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-xs text-amber-200" role="status">
                               <p className="font-semibold">Dados desatualizados ou indisponíveis</p>
-                              <p className="mt-1">Aguardando uma avaliação atual das regras do perfil. Este ativo não foi rejeitado pela estratégia.</p>
+                              <p className="mt-1">Aguardando uma avaliação atual e completa das regras do perfil. A entrada permanece sem autorização. Cada regra abaixo mostra seu próprio resultado ou motivo de indisponibilidade.</p>
                               <p className="mt-2">Motivo: {(item.data_reasons ?? []).map((reason) => reason === "FEATURE_TTL_EXPIRED" ? "Leitura do indicador desatualizada" : reason === "EVALUATION_PENDING" ? "Primeira avaliação pendente" : reason === "PROFILE_EVALUATION_OUTDATED" ? "Aguardando avaliação da configuração atual" : "Dados insuficientes para avaliar a regra").filter((reason, index, values) => values.indexOf(reason) === index).join("; ")}</p>
                             </div>
                           )}

@@ -89,6 +89,9 @@ def classify_profile_snapshot(row, profile_config, *, watchlist_id, profile_id,
         if audit.get("contract_reject"):
             result["data_reasons"].extend(audit.get("reason_codes") or ["DATA_UNAVAILABLE"])
         for condition in audit.get("conditions") or []:
+            # PROFILE_DISPLAY_INDIVIDUAL_REASONS: annotate a display copy only;
+            # one unavailable predicate must not invalidate its peers' evidence.
+            condition = dict(condition)
             result["trace"].append(condition)
             status = condition.get("status")
             if status == "NOT_NEEDED_FOR_BOOLEAN_RESULT":
@@ -100,8 +103,10 @@ def classify_profile_snapshot(row, profile_config, *, watchlist_id, profile_id,
                                            "feature_evaluations": [condition]})
             if expiry is None:
                 result["data_reasons"].append("FEATURE_AGE_UNKNOWN")
+                condition.update(status="DATA_UNAVAILABLE", reason_codes=["FEATURE_AGE_UNKNOWN"])
             elif now >= expiry:
                 result["data_reasons"].append("FEATURE_TTL_EXPIRED")
+                condition.update(status="DATA_UNAVAILABLE", reason_codes=["FEATURE_TTL_EXPIRED"])
     if result["data_reasons"]:
         result["data_reasons"] = list(dict.fromkeys(result["data_reasons"]))
         return result
