@@ -109,8 +109,22 @@ def classify_profile_snapshot(row, profile_config, *, watchlist_id, profile_id,
                 condition.update(status="DATA_UNAVAILABLE", reason_codes=["FEATURE_TTL_EXPIRED"])
     if result["data_reasons"]:
         result["data_reasons"] = list(dict.fromkeys(result["data_reasons"]))
-        return result
-    result["status"] = "rejected" if rejected else "approved"
+    else:
+        result["status"] = "rejected" if rejected else "approved"
+    # Complete diagnostics replace only the display trace, after the original
+    # classification. Missing/expired additional readings cannot change it.
+    diagnostics = row.get("diagnostic_evaluations")
+    if isinstance(diagnostics, list):
+        result["trace"] = []
+        for original in diagnostics:
+            condition = dict(original)
+            if condition.get("status") in {"PASS", "FAIL"}:
+                expiry = authorization_expiry({"evaluated_at": evaluated,
+                                               "feature_evaluations": [condition]})
+                if expiry is None or now >= expiry:
+                    condition.update(status="DATA_UNAVAILABLE", reason_codes=[
+                        "FEATURE_AGE_UNKNOWN" if expiry is None else "FEATURE_TTL_EXPIRED"])
+            result["trace"].append(condition)
     return result
 
 
@@ -137,6 +151,7 @@ def latest_profile_decisions_statement(*, user_id, pairs, decision_ids=None):
         contract['lineage'].label('lineage'),
         contract['evaluated_at'].label('evaluated_at'),
         contract['sections'].label('sections'),
+        contract['diagnostic_evaluations'].label('diagnostic_evaluations'),
         contract['profile_execution_contract']['profile_projection_hash'].label('profile_hash'),
     ).join(latest_ids, DecisionLog.id == latest_ids.c.id)
 

@@ -60,6 +60,64 @@ def test_only_configured_rsi_boundary_rejects(value, status):
     assert row == before
 
 
+@pytest.mark.parametrize('logic,value', [('AND', 65), ('AND', 95), ('OR', 95), ('OR', 65)])
+def test_complete_rule_diagnostics_preserve_decision_and_authorization_ttl(monkeypatch, logic, value):
+    from app.services import l3_authorization_contract_v3 as engine
+    from app.services.l3_public_authorization import authorization_expiry
+    from app.api.watchlists import _contract_trace_item
+
+    base, _, _ = fixture()
+    rsi = base['block_rules']['blocks'][0]['conditions'][0]
+    extras = [
+        {'id': 'next', 'logic': 'OR', 'conditions': [dict(rsi, id='later-rsi', value=50)]},
+        {'id': 'missing', 'conditions': [dict(rsi, id='missing', indicator='adx', period=14)]},
+        {'id': 'disabled', 'enabled': False, 'conditions': [dict(rsi, id='disabled')]},
+    ]
+    profile, row, contract = fixture(value, logic=logic, second=True, extra_blocks=extras)
+    row['diagnostic_evaluations'] = contract['diagnostic_evaluations']
+    frozen = deepcopy(row)
+    result = classify(profile, row)
+    legacy_row = {k: v for k, v in row.items() if k != 'diagnostic_evaluations'}
+    legacy = classify(profile, legacy_row)
+    assert {k: v for k, v in result.items() if k != 'trace'} == {k: v for k, v in legacy.items() if k != 'trace'}
+    visible = [_contract_trace_item(c) for c in result['trace']]
+    assert len(visible) == 4
+    assert all(v.get('reason') not in {'NOT_NEEDED_FOR_BOOLEAN_RESULT', 'BLOCK_RULE_SHORT_CIRCUIT'} for v in visible)
+    assert [v['current_value'] for v in visible[:3]] == [value] * 3
+    assert visible[-1]['status'] == 'SKIPPED' and visible[-1]['reason']
+    assert row == frozen
+    assert classify(profile, row, now=NOW+timedelta(seconds=341))['trace'][0]['reason_codes'] == ['FEATURE_TTL_EXPIRED']
+
+    # Removing diagnostic work leaves all authority inputs and outputs intact.
+    monkeypatch.setattr(engine, '_complete_rule_diagnostics', lambda *args: [])
+    _, _, without = fixture(value, logic=logic, second=True, extra_blocks=extras)
+    for key in ('valid', 'authorization_status', 'contract_technical_decision', 'final_decision',
+                'reason_codes', 'feature_evaluations', 'deterministic_gate'):
+        assert contract[key] == without[key]
+    assert authorization_expiry(contract) == authorization_expiry(without)
+    for key in contract['sections']:
+        strip_hash = lambda section: {k: v for k, v in section.items() if k != 'evaluation_envelope_hash'}
+        assert strip_hash(contract['sections'][key]) == strip_hash(without['sections'][key])
+
+
+def test_diagnostic_failure_cannot_change_block_decision(monkeypatch):
+    from app.services import l3_authorization_contract_v3 as engine
+    original = engine._evaluate_condition
+
+    def fail_only_diagnostic(condition, *args, **kwargs):
+        if condition.get('id') == 'unreachable':
+            raise RuntimeError('source unavailable')
+        return original(condition, *args, **kwargs)
+
+    monkeypatch.setattr(engine, '_evaluate_condition', fail_only_diagnostic)
+    profile, row, contract = fixture(95, extra_blocks=[{
+        'id': 'later', 'conditions': [{'id': 'unreachable', 'indicator': 'rvol_strict', 'operator': '<', 'value': 0.5}]}])
+    assert contract['contract_technical_decision'] == 'BLOCK'
+    assert contract['diagnostic_evaluations'][-1]['reason_codes'] == ['DIAGNOSTIC_EVALUATION_ERROR:RuntimeError']
+    row['diagnostic_evaluations'] = contract['diagnostic_evaluations']
+    assert classify(profile, row)['status'] == 'rejected'
+
+
 @pytest.mark.parametrize('value', [65, 95])
 def test_expired_data_is_separate_even_when_last_value_tripped_rule(value):
     profile, row, contract = fixture(value, age=382)
