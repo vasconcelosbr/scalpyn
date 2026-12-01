@@ -65,6 +65,7 @@ async def test_diagnostic_persists_despite_recent_decision_and_never_creates_out
         watchlist=wl, profile_meta=dict(name='M5', version=now), evaluated_at=now)
     class DB:
         def __init__(self): self.added = []
+        async def scalar(self, statement): return None  # MTF live is not configured in this Shadow-only fixture.
         async def execute(self, statement):
             return SimpleNamespace(fetchall=lambda: [SimpleNamespace(symbol='TAO_USDT',
                 strategy='L3', direction='SPOT', profile_id=wl.profile_id)])

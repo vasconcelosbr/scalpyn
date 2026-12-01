@@ -70,6 +70,7 @@ def decision_fixture():
 
 
 class DB:
+    async def scalar(self, statement): return None  # MTF live is disabled in this fixture.
     def __init__(self): self.added = []
     async def execute(self, statement): return Obj(fetchall=lambda: [])
     def add_all(self, rows): self.added.extend(rows)
