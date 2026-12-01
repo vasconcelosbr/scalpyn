@@ -392,6 +392,7 @@ async def test_on_demand_persists_decision_outbox_and_membership_atomically(monk
 
     class DB:
         def __init__(self): self.added = []; self.commits = 0
+        async def scalar(self, statement): return None  # MTF live is not configured.
         async def execute(self, statement):
             if "FROM profiles" in str(statement):
                 return Obj(scalar_one_or_none=lambda: profile)
