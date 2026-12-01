@@ -59,7 +59,8 @@ async def reconcile(db, uid, *, symbols=None, cfg=None, reason='SOURCE_CHANGED')
     if not enabled(cfg):
         return 0
     display = await load_l3_profile_consolidation(db, user_id=uid)
-    members = {i['symbol']: i for i in display['items'] + display['awaiting_data_items']}
+    members = {i['symbol']: i for i in display['items']}
+    awaiting = {i['symbol'] for i in display['awaiting_data_items']}
     previous = (await db.execute(text('SELECT symbol FROM mtf_live_evaluation_jobs WHERE user_id=:uid'),
                                  {'uid': uid})).scalars().all()
     wanted = set(symbols) if symbols is not None else set(members) | set(previous)
@@ -70,7 +71,8 @@ async def reconcile(db, uid, *, symbols=None, cfg=None, reason='SOURCE_CHANGED')
     for symbol in sorted(wanted):
         member = members.get(symbol)
         fingerprint = canonical_hash(dict(config=cfg.engine_dump(), closes=closes if member else None,
-            member={k: member.get(k) for k in ('profile_id','watchlist_id','decision_id','status')} if member else None))
+            member={k: member.get(k) for k in ('profile_id','watchlist_id','decision_id','status')} if member else None,
+            awaiting_data=symbol in awaiting))
         if member is None:
             # MTF_LIVE_CANCEL_WITHOUT_QUEUE: rejected universe rows must not
             # consume current-evaluation capacity. Fence existing work in the
@@ -78,12 +80,13 @@ async def reconcile(db, uid, *, symbols=None, cfg=None, reason='SOURCE_CHANGED')
             if symbol in previous:
                 cancelled = await db.scalar(text('''UPDATE mtf_live_evaluation_jobs SET
                     generation=generation+1,fingerprint=:fingerprint,status='CANCELLED',
-                    reason=:reason,error='PROFILE_NOT_APPROVED',lease_until=NULL,
+                    reason=:reason,error=:error,lease_until=NULL,
                     finished_at=clock_timestamp(),
                     superseded_count=superseded_count+CASE
                         WHEN status IN ('PENDING','RUNNING','UNAVAILABLE') THEN 1 ELSE 0 END
                     WHERE user_id=:uid AND symbol=:symbol AND fingerprint<>:fingerprint
-                    RETURNING generation'''),dict(uid=uid,symbol=symbol,fingerprint=fingerprint,reason=reason))
+                    RETURNING generation'''),dict(uid=uid,symbol=symbol,fingerprint=fingerprint,reason=reason,
+                        error='PROFILE_DATA_PENDING' if symbol in awaiting else 'PROFILE_NOT_APPROVED'))
                 count += int(cancelled is not None)
             continue
         count += int(await request(db, uid, symbol, fingerprint, reason) is not None)

@@ -223,6 +223,8 @@ def test_rejected_universe_never_queues_and_revocation_is_atomic(store,monkeypat
     with store() as db:
         assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg,symbols=['ENA_USDT','BTC_USDT']))==0
         assert db.scalar(sa.text('SELECT count(*) FROM mtf_live_evaluation_jobs'))==0
+        load.return_value={'items':[],'awaiting_data_items':[member]}
+        assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg,symbols=['ENA_USDT']))==0
         load.return_value={'items':[member],'awaiting_data_items':[]}
         assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg))==1
         db.execute(sa.text("UPDATE mtf_live_evaluation_jobs SET status='RUNNING',attempts=1"));db.commit()
@@ -243,3 +245,9 @@ def test_rejected_universe_never_queues_and_revocation_is_atomic(store,monkeypat
         assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg))==1
         row=db.execute(sa.text('SELECT * FROM mtf_live_evaluation_jobs')).mappings().one()
         assert row['generation']==3 and row['status']=='PENDING'
+
+        load.return_value={'items':[],'awaiting_data_items':[member]}
+        assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg))==1
+        row=db.execute(sa.text('SELECT * FROM mtf_live_evaluation_jobs')).mappings().one()
+        assert row['generation']==4 and row['status']=='CANCELLED'
+        assert row['error']=='PROFILE_DATA_PENDING'
