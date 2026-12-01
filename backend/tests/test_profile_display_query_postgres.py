@@ -61,11 +61,12 @@ def test_latest_decisions_match_legacy_without_sorting_historical_json(database)
         .distinct(DecisionLog.profile_id,DecisionLog.symbol)
         .order_by(DecisionLog.profile_id,DecisionLog.symbol,DecisionLog.created_at.desc(),DecisionLog.id.desc()))
     old={r['id']:dict(r) for r in db.execute(legacy).mappings()}
-    new={r['id']:dict(r) for r in db.execute(stmt).mappings()}
-    assert {key:{k:v for k,v in row.items() if k != 'diagnostic_evaluations'}
-            for key,row in new.items()}==old and set(new)=={2,3,5}
-    assert new[2]['diagnostic_evaluations'] is None
-    assert new[5]['diagnostic_evaluations'] == [{'condition_id':'5','status':'PASS','actual':5}]
+    complete={r['id']:dict(r) for r in db.execute(stmt).mappings()}
+    new={key:{k:v for k,v in row.items() if k != 'diagnostic_evaluations'}
+         for key,row in complete.items()}
+    assert new==old and set(new)=={2,3,5}
+    assert complete[2]['diagnostic_evaluations'] is None
+    assert complete[5]['diagnostic_evaluations'] == [{'condition_id':'5','status':'PASS','actual':5}]
     assert new[2]['lineage'] is None and new[2]['sections'] is None
     assert new[5]['score_provenance'] == {'matrix_hash': '5', 'available': True}
     assert new[5]['score_components'] == {'momentum': 5}
