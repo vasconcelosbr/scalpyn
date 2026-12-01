@@ -210,3 +210,36 @@ def test_live_observation_replay_and_shadow_request_rollback_together(store,monk
             assert db.scalar(sa.text(f'SELECT count(*) FROM {table}'))==1
         assert db.scalar(sa.text("SELECT payload->'replay_inputs' IS NOT NULL FROM mtf_history_observations WHERE id=:id"),{'id':oid})
         assert asyncio.run(capture()) is False
+
+
+def test_rejected_universe_never_queues_and_revocation_is_atomic(store,monkeypatch):
+    from app.services import l3_profile_consolidation as consolidation
+    from app.tasks.celery_app import celery_app
+    uid,pid,cfg=seed(store)
+    member=dict(symbol='ENA_USDT',profile_id=str(pid),decision_id=1,status='APPROVED')
+    load=AsyncMock(return_value={'items':[],'awaiting_data_items':[]})
+    monkeypatch.setattr(consolidation,'load_l3_profile_consolidation',load)
+    monkeypatch.setattr(celery_app,'send_task',Mock())
+    with store() as db:
+        assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg,symbols=['ENA_USDT','BTC_USDT']))==0
+        assert db.scalar(sa.text('SELECT count(*) FROM mtf_live_evaluation_jobs'))==0
+        load.return_value={'items':[member],'awaiting_data_items':[]}
+        assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg))==1
+        db.execute(sa.text("UPDATE mtf_live_evaluation_jobs SET status='RUNNING',attempts=1"));db.commit()
+        load.return_value={'items':[],'awaiting_data_items':[]}
+        assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg))==1
+        row=db.execute(sa.text('SELECT * FROM mtf_live_evaluation_jobs')).mappings().one()
+        assert row['generation']==2 and row['status']=='CANCELLED' and row['lease_until'] is None
+        assert row['error']=='PROFILE_NOT_APPROVED' and row['superseded_count']==1
+        db.rollback()
+        assert db.scalar(sa.text('SELECT status FROM mtf_live_evaluation_jobs'))=='RUNNING'
+        assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg))==1
+        db.commit()
+        assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg))==0
+        assert asyncio.run(jobs.dispatch_pending(DB(db),uid))==0
+        celery_app.send_task.assert_not_called()
+        # A renewed approval creates a fresh generation normally.
+        load.return_value={'items':[member],'awaiting_data_items':[]}
+        assert asyncio.run(jobs.reconcile(DB(db),uid,cfg=cfg))==1
+        row=db.execute(sa.text('SELECT * FROM mtf_live_evaluation_jobs')).mappings().one()
+        assert row['generation']==3 and row['status']=='PENDING'

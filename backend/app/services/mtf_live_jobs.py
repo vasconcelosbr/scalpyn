@@ -71,6 +71,21 @@ async def reconcile(db, uid, *, symbols=None, cfg=None, reason='SOURCE_CHANGED')
         member = members.get(symbol)
         fingerprint = canonical_hash(dict(config=cfg.engine_dump(), closes=closes if member else None,
             member={k: member.get(k) for k in ('profile_id','watchlist_id','decision_id','status')} if member else None))
+        if member is None:
+            # MTF_LIVE_CANCEL_WITHOUT_QUEUE: rejected universe rows must not
+            # consume current-evaluation capacity. Fence existing work in the
+            # source transaction; never create jobs for never-approved symbols.
+            if symbol in previous:
+                cancelled = await db.scalar(text('''UPDATE mtf_live_evaluation_jobs SET
+                    generation=generation+1,fingerprint=:fingerprint,status='CANCELLED',
+                    reason=:reason,error='PROFILE_NOT_APPROVED',lease_until=NULL,
+                    finished_at=clock_timestamp(),
+                    superseded_count=superseded_count+CASE
+                        WHEN status IN ('PENDING','RUNNING','UNAVAILABLE') THEN 1 ELSE 0 END
+                    WHERE user_id=:uid AND symbol=:symbol AND fingerprint<>:fingerprint
+                    RETURNING generation'''),dict(uid=uid,symbol=symbol,fingerprint=fingerprint,reason=reason))
+                count += int(cancelled is not None)
+            continue
         count += int(await request(db, uid, symbol, fingerprint, reason) is not None)
     return count
 
