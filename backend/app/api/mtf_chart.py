@@ -183,9 +183,34 @@ async def watchlist(response: Response, watchlist_id: str, db: AsyncSession = De
             'snapshot_id': canonical_hash({'members': items, 'config': expected_hash})}
 
 
+@router.get('/evaluation')
+async def evaluation(response: Response, symbol: str, watchlist_id: str = 'l3-consolidated',
+                     profile_id: UUID | None = None,
+                     db: AsyncSession = Depends(get_db), uid: UUID = Depends(get_current_user_id)):
+    response.headers['Cache-Control'] = 'private, no-store'
+    if watchlist_id != 'l3-consolidated':
+        raise HTTPException(422, 'OFFICIAL_EVALUATION_REQUIRES_CONSOLIDATED')
+    await config_or_error(db,uid)
+    from ..services.mtf_progressive_read import evaluation as read
+    return await read(db,uid,symbol,profile_id)
+
+
+@router.get('/chart/candles')
+async def candles(response: Response, symbol: str, watchlist_id: str, profile_id: UUID | None = None,
+                  db: AsyncSession = Depends(get_db), uid: UUID = Depends(get_current_user_id)):
+    response.headers['Cache-Control'] = 'private, no-store'
+    cfg = await config_or_error(db,uid)
+    from ..services.mtf_progressive_read import candles as read
+    try:
+        return await read(db,uid,symbol,watchlist_id,profile_id,cfg)
+    except ValueError as exc:
+        raise HTTPException(409 if str(exc) == 'REFERENCE_PROFILE_CHANGED' else 404,str(exc)) from exc
+
+
 @router.get("/chart")
 async def chart(response: Response, symbol: str, watchlist_id: str, profile_id: UUID | None = None,
                 since: str | None = Query(default=None, max_length=64),
+                include_preview: bool = True,
                 db: AsyncSession = Depends(get_db), uid: UUID = Depends(get_current_user_id)):
     response.headers["Cache-Control"] = "private, no-store"
     cfg = await config_or_error(db, uid)
@@ -197,7 +222,7 @@ async def chart(response: Response, symbol: str, watchlist_id: str, profile_id: 
         if profile_id and str(profile_id) != str(member.get('profile_id')):
             raise HTTPException(409, 'REFERENCE_PROFILE_CHANGED')
         data = await service.chart_data(db, uid, symbol, member.get("profile_id"), cfg,
-                                       watchlist_id=member.get('watchlist_id') or watchlist_id)
+                                       watchlist_id=member.get('watchlist_id') or watchlist_id, include_preview=include_preview)
         from ..services.mtf_structure import structure_context
         data = {**data, 'structure_context': structure_context(data, cfg)}
         # A cold chart can outlive an L3 authorization while computing history.

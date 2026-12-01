@@ -2842,6 +2842,10 @@ async def _persist_decision_logs(db, user_id, decisions: list[dict]):
     db.add_all(rows)
     await db.flush()
 
+    # Durable with decisions; canonical display chooses the representative now.
+    from ..services.mtf_live_jobs import reconcile as request_mtf_live
+    await request_mtf_live(db, user_id, symbols={r.symbol for r in rows}, reason='PROFILE_DECISION')
+
     # DecisionLog + AuthorizationContract + OutboxEvent are committed by the
     # caller as one transaction.  The post-commit worker may retry safely using
     # (decision_id, authorization_contract_hash) as its canonical idempotency
@@ -5462,6 +5466,8 @@ async def _run_pipeline_scan():
                 await _update_last_scanned(db, wl_id)
 
                 if decision_payloads:
+                    from ..services.mtf_live_jobs import publish_after_commit
+                    await publish_after_commit(db, wl.user_id)
                     from ..services.realtime_bridge import publish_decision_event
                     for payload in decision_payloads:
                         publish_decision_event(payload)

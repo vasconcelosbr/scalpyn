@@ -112,6 +112,7 @@ export interface RuleOperand { ref?:string; value?:number|string|boolean|number[
 export interface RuleCondition { id:string; label:string; enabled?:boolean; left:RuleOperand; operator:string; right:RuleOperand }
 export interface RuleGroup { logic:'AND'|'OR'; conditions:(RuleCondition|RuleGroup)[] }
 export interface MTFConfig {
+  live_processing?: {enabled:boolean;progressive_ui:boolean;reconcile_seconds:number;evaluation_poll_seconds:number;request_timeout_seconds:number;lease_seconds:number;retry_seconds:number;dispatch_batch:number;cache_seconds:number;calculation_lock_seconds:number};
   progressive_filters?: {enabled:boolean;armed_allow_empty:boolean;trigger_allow_empty:boolean}|null;
   context_audit?: {enabled:boolean; mode:'enforce'; allow_countertrend:false; require_structure_alignment:boolean; require_zone_alignment:boolean; require_structure_integrity:boolean; require_trigger_lh_break:boolean; require_stop_beyond_trigger_swing:boolean; require_stop_beyond_arming_zone:boolean; require_min_stop_atr?:boolean; require_min_reference_rr?:boolean; min_stop_atr_trigger:number; min_reference_rr_gross:number; require_positive_reference_reward_net:boolean};
   stop_sizing?: {enabled:boolean; target_pct:number; gross_rr:number};

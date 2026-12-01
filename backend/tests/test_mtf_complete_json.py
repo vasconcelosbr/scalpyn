@@ -332,7 +332,7 @@ async def test_v3_chart_uses_owned_contract_without_global_indicator_reads(
         AsyncMock(side_effect=lambda symbol, tf, cfg: frames[tf]["candles"]),
     )
     monkeypatch.setattr(
-        service, "calculate_frames", lambda *args: (deepcopy(frames), {}, {})
+        service, "calculate_frames", lambda *args, **kwargs: (deepcopy(frames), {}, {})
     )
     monkeypatch.setattr(
         service, "load_context", AsyncMock(return_value={"confirmation": "disabled"})

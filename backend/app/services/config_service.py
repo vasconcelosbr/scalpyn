@@ -224,7 +224,14 @@ class ConfigService:
         )
         db.add(audit_log)
 
+        if config_type == 'mtf_analysis':
+            from .mtf_live_jobs import config_changed
+            await config_changed(db, user_id, MTFChartConfig.model_validate(new_json))
         await db.commit()
+
+        if config_type == 'mtf_analysis':
+            from .mtf_live_jobs import publish_after_commit
+            await publish_after_commit(db, user_id)
 
         cache_key = self._get_cache_key(config_type, user_id, pool_id)
         client = await self._cache_client()

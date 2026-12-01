@@ -313,6 +313,18 @@ if [ "$WORKER_QUEUES" = "__none__" ]; then
     WORKER_QUEUES=""
 fi
 
+# Current MTF consumers are isolated from historical maintenance and each other.
+for queue in mtf_live mtf_control; do
+    case ",${WORKER_QUEUES}," in
+        *,$queue,*)
+            if [ "$WORKER_QUEUES" != "$queue" ] || [ -z "${CELERY_CONCURRENCY:-}" ]; then
+                echo "ERROR: $queue requires a dedicated worker and explicit CELERY_CONCURRENCY" >&2
+                exit 1
+            fi
+            ;;
+    esac
+done
+
 # The canonical collector must never share processes with research/backfill.
 case ",${WORKER_QUEUES}," in
     *,canonical_ohlcv,*)

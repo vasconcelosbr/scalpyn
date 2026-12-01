@@ -31,6 +31,8 @@ async def dispatch_async():
             interval = min(TF_SECONDS[tf] for tf in cfg.active_timeframes())
             scheduled = datetime.fromtimestamp(now-now%interval,timezone.utc).isoformat()
             for wid in cfg.monitored_watchlists:
+                if wid == 'l3-consolidated' and cfg.live_processing.enabled:
+                    continue
                 for item in await history.history_members(db,uid,wid):
                     import json
                     # Full universe. This does not call persist_evaluation or any Shadow task.
@@ -74,7 +76,7 @@ async def schedule_config_refresh(db, uid, cfg):
     """Durable, user-scoped refresh; caller commits with the configuration change."""
     from ..services import mtf_history as history
     from ..services.mtf_chart_engine import TF_SECONDS
-    if not cfg.enabled or 'l3-consolidated' not in cfg.monitored_watchlists:
+    if cfg.live_processing.enabled or not cfg.enabled or 'l3-consolidated' not in cfg.monitored_watchlists:
         return []
     now = int(datetime.now(timezone.utc).timestamp())
     interval = min(TF_SECONDS[tf] for tf in cfg.active_timeframes())

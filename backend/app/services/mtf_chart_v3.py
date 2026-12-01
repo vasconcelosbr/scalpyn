@@ -27,10 +27,10 @@ from .mtf_indicator_config import mtf_indicator_identity
 _CACHE = OrderedDict()
 
 
-def calculate_frames(raw, cfg, cutoff, *, forming_at=None):
+def calculate_frames(raw, cfg, cutoff, *, forming_at=None, include_display=True, reuse_frames=None):
     frames, series, errors = {}, {}, {}
     required = set(cfg.frame_atr.values()) | {
-        key for key, i in cfg.indicators.items() if i.display
+        key for key, i in cfg.indicators.items() if include_display and i.display
     }
     required |= {
         o.ref.split(".", 1)[1]
@@ -48,6 +48,18 @@ def calculate_frames(raw, cfg, cutoff, *, forming_at=None):
                 for key, i in cfg.indicators.items()
                 if i.enabled and i.timeframe == tf and key in required
             }
+            prior = (reuse_frames or {}).get(tf, {})
+            old_candles = prior.get('candles', [])
+            unchanged = set()
+            fields = ('time','open','high','low','close','volume','is_closed')
+            old_by_time = {c['time']:c for c in old_candles}
+            for a in candles:
+                b = old_by_time.get(a['time'])
+                if b is None:
+                    break
+                if any(a.get(k) != b.get(k) for k in fields):
+                    break
+                unchanged.add(a['time'])
             grouped, history = {}, {}
             for key, instance in instances.items():
                 group = canonical_hash(
@@ -63,13 +75,16 @@ def calculate_frames(raw, cfg, cutoff, *, forming_at=None):
                     }
                     if instance.family == "rsi":
                         settings["rsi"]["periods"] = [instance.parameters["period"]]
-                    grouped[group] = indicator_history(
-                        candles,
-                        settings,
-                        {instance.family},
-                        window=instance.sample_window,
-                        epoch_seconds=True,
-                    )
+                    same_group = {k: i for k,i in instances.items() if
+                        (i.family,i.parameters,i.sample_window) ==
+                        (instance.family,instance.parameters,instance.sample_window)}
+                    reusable = {i.output: [p for p in prior.get('indicators',{}).get(k,[]) if p['time'] in unchanged]
+                                for k,i in same_group.items()}
+                    known = set.intersection(*({p['time'] for p in points} for points in reusable.values())) if reusable else set()
+                    fresh = indicator_history(candles,settings,{instance.family},window=instance.sample_window,
+                        epoch_seconds=True,sample_times={c['time'] for c in candles}-known if reuse_frames is not None else None)
+                    grouped[group] = {output: [p for p in reusable.get(output,[]) if p['time'] in known] + fresh.get(output,[])
+                                      for output in set(reusable) | set(fresh)}
                 valid_windows = {
                     c["time"]: dict(start_at=candles[index + 1 - instance.sample_window]["time"],
                                     end_at=c["time"] + DURATIONS[tf], candle_count=instance.sample_window, scope="indicator_sample")
@@ -118,7 +133,7 @@ def calculate_frames(raw, cfg, cutoff, *, forming_at=None):
             # Structural display uses the explicit MTF period and the same sample domain.
             ema_name = "ema" + str(cfg.structure_ema_period)
             if (
-                ema_name not in frame["indicators"]
+                include_display and ema_name not in frame["indicators"]
                 and core.sample_window >= cfg.structure_ema_period
             ):
                 frame["indicators"].update(
@@ -147,7 +162,7 @@ def calculate_frames(raw, cfg, cutoff, *, forming_at=None):
     return frames, series, errors
 
 
-async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watchlist_id=None):
+async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watchlist_id=None, include_preview=True):
     from . import mtf_chart_service as service
     from .market_data_service import market_data_service
 
@@ -162,6 +177,8 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watch
         )
         if profile is None:
             raise ValueError("PROFILE_NOT_FOUND")
+    timings = {}
+    stage_started = time.monotonic()
     now = int(time.time())
     trigger = cfg.stage("trigger")
     cutoff = now - now % DURATIONS[trigger]
@@ -174,6 +191,8 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watch
             ),
         )
     )
+    timings['candles_seconds'] = time.monotonic()-stage_started
+    stage_started = time.monotonic()
     closes = [
         c["time"] + DURATIONS[trigger]
         for c in raw[trigger]
@@ -182,26 +201,10 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watch
     if closes:
         cutoff = max(closes)
     identity = canonical_hash(cfg.engine_dump())
-    key = canonical_hash(
-        {
-            "user": str(uid),
-            "symbol": symbol,
-            "config": cfg.model_dump(),
-            "raw": raw,
-            "cutoff": cutoff,
-        }
-    )
-    cache_slot = (str(uid), symbol)
-    cached = _CACHE.get(cache_slot)
-    if cached is None or cached[0] != key:
-        calculated = await asyncio.to_thread(calculate_frames, raw, cfg, cutoff)
-        _CACHE[cache_slot] = (key, calculated)
-        while len(_CACHE) > cfg.max_assets_per_watchlist:
-            _CACHE.popitem(last=False)
-    else:
-        calculated = cached[1]
-        _CACHE.move_to_end(cache_slot)
-    frames, series, errors = deepcopy(calculated)
+    from .mtf_calculation_cache import calculate
+    frames, series, errors = await calculate(uid,symbol,raw,cfg,cutoff,include_display=include_display)
+    timings['calculation_seconds'] = time.monotonic()-stage_started
+    stage_started = time.monotonic()
     btc_frames = {}
     for tf in dict.fromkeys(["4h", "1h", cfg.btc_trend_timeframe]):
         if symbol == "BTC_USDT":
@@ -273,7 +276,9 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watch
     analysis["entry_candidate"] = candidate_entry_band(analysis, frames, cfg, now)
     from .mtf_risk_audit import publication
     publication(analysis, cfg, now)
+    timings['context_and_decision_seconds'] = time.monotonic()-stage_started
     data = {
+        'processing_timings': timings,
         "symbol": symbol,
         "frames": frames,
         "analysis": analysis,
@@ -295,10 +300,11 @@ async def chart_data_v3(db, uid, symbol, profile_id, cfg, include_display, watch
         data['rule_series'] = series
         data['replay_evaluated_at'] = now
         return data
-    from .mtf_forming_preview import forming_preview
-    preview_flow = await load_context(db, uid, symbol, iso(now), cfg.pump_flow)
-    data['forming_preview'] = await asyncio.to_thread(forming_preview, symbol, raw, frames, cfg, now,
-                                                     spread, btc, flow=preview_flow, profile_score=profile_score)
+    if include_preview:
+        from .mtf_forming_preview import forming_preview
+        preview_flow = await load_context(db, uid, symbol, iso(now), cfg.pump_flow)
+        data['forming_preview'] = await asyncio.to_thread(forming_preview, symbol, raw, frames, cfg, now,
+                                                         spread, btc, flow=preview_flow, profile_score=profile_score)
     for tf, frame in frames.items():
         frame["zones"] = (
             frame_zones(frame, tf, cfg, frames[trigger]["candles"][-1]["close"])

@@ -140,6 +140,7 @@ async def test_capture_persists_structural_ema_for_profile_without_ema(monkeypat
     db = SimpleNamespace(scalar=AsyncMock(side_effect=[True,None]), commit=AsyncMock(),
         execute=AsyncMock(return_value=SimpleNamespace(mappings=lambda:SimpleNamespace(all=lambda:[]))))
     monkeypatch.setattr(history.chart,'load_config',AsyncMock(return_value=cfg))
+    monkeypatch.setattr('app.services.mtf_live_jobs.current_config',AsyncMock(return_value=cfg))
     monkeypatch.setattr(history.chart,'chart_data',AsyncMock(return_value=data))
     monkeypatch.setattr(history.config_service,'get_config',AsyncMock(return_value=HistoryConfig().model_dump()))
     import httpx

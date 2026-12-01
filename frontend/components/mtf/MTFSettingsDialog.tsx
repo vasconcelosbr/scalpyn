@@ -17,6 +17,18 @@ type Tab = 'indicators' | 'test' | 'flow' | 'armed' | 'trigger' | 'vetoes' | 'sh
 type FieldSpec = {path: string; label: string; hint: string; unit?: string; kind?: 'patterns' | 'boolean' | 'btc-timeframe'};
 const field = (path: string, label: string, hint: string, unit?: string): FieldSpec => ({path, label, hint, unit});
 const sections: {tab: Tab; title: string; note?: string; fields: FieldSpec[]}[] = [
+  {tab:'advanced',title:'Processamento atual do MTF',note:'Controles operacionais. Preservam regras, score e validade dos dados. A concorrência é definida nos workers.',fields:[
+    {path:'live_processing.enabled',label:'Produtor prioritário do consolidado',hint:'Usa a fila dedicada para avaliações atuais.',kind:'boolean'},
+    {path:'live_processing.progressive_ui',label:'Carregamento independente',hint:'Candles e avaliação oficial aparecem sem aguardar séries visuais.',kind:'boolean'},
+    field('live_processing.reconcile_seconds','Reconciliação de fontes','Recupera solicitações e detecta novos fechamentos.','segundos'),
+    field('live_processing.evaluation_poll_seconds','Consulta da avaliação','Atualização independente do gráfico.','segundos'),
+    field('live_processing.request_timeout_seconds','Prazo das consultas','Apresenta indisponibilidade e tenta novamente se uma consulta não responder.','segundos'),
+    field('live_processing.lease_seconds','Prazo de recuperação','Recupera trabalho sem conclusão após falha do worker.','segundos'),
+    field('live_processing.retry_seconds','Nova tentativa','Espera após falha de fonte ou publicação.','segundos'),
+    field('live_processing.dispatch_batch','Lote de despacho','Limite de solicitações por usuário em cada passagem.','solicitações'),
+    field('live_processing.cache_seconds','Cache dos cálculos','Somente cálculos determinísticos de candles fechados.','segundos'),
+    field('live_processing.calculation_lock_seconds','Trava de cálculo','Prazo da trava compartilhada, renovada durante o cálculo.','segundos'),
+  ]},
   {tab:'vetoes',title:'Auditoria obrigatória de contexto e risco',note:'Bloqueios independentes do score, confirmados somente no fechamento. Não há exceção de contratendência. O stop escolhido é validado, nunca alargado automaticamente. Alterações valem para novas avaliações.',fields:[
     {path:'context_audit.enabled',label:'Ativar auditoria obrigatória',hint:'Sinais reprovados deixam de ser publicados como Gatilho.',kind:'boolean'},
     {path:'context_audit.require_structure_alignment',label:'Exigir direção superior alinhada',hint:'Exige estrutura altista para LONG.',kind:'boolean'},

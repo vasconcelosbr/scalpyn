@@ -9,7 +9,7 @@ from .profile_runtime_config import canonical_hash
 
 
 def forming_preview(symbol, raw, official_frames, cfg, now, spread, btc_trend,
-                    *, indicators=None, families=None, windows=None, flow=None, profile_score=None):
+                    *, indicators=None, families=None, windows=None, flow=None, profile_score=None, calculation_state=None):
     trigger = cfg.stage('trigger')
     duration = TF_SECONDS[trigger]
     result = dict(version='mtf_forming_preview_v1', symbol=symbol,
@@ -28,7 +28,10 @@ def forming_preview(symbol, raw, official_frames, cfg, now, spread, btc_trend,
     try:
         if cfg.schema_version == 'mtf_chart_v3':
             from .mtf_chart_v3 import calculate_frames
-            frames, series, errors = calculate_frames(raw, cfg, now, forming_at=now)
+            frames, series, errors = calculate_frames(raw, cfg, now, forming_at=now,include_display=False,
+                reuse_frames=(calculation_state or {}).get('frames',official_frames))
+            if calculation_state is not None:
+                calculation_state['frames'] = deepcopy(frames)
             if errors:
                 result['reason'] = 'PREVIEW_DATA_UNAVAILABLE'
                 return result

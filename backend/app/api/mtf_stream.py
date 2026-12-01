@@ -30,8 +30,28 @@ async def authorized_seed(uid, request):
         profile = member.get('profile_id')
         if request.get('profile_id') and str(request['profile_id']) != str(profile):
             raise ValueError('REFERENCE_PROFILE_CHANGED')
-        seed = await chart.chart_data(db, uid, request['symbol'], profile, cfg,
-                                     watchlist_id=member.get('watchlist_id') or request['watchlist_id'])
+        if cfg.live_processing.progressive_ui and request['watchlist_id']=='l3-consolidated' and cfg.schema_version=='mtf_chart_v3':
+            from sqlalchemy import text
+            from ..services.mtf_progressive_read import evaluation, candles
+            official = await evaluation(db,uid,request['symbol'],profile)
+            if official['analysis'] is None:
+                raise ValueError('OFFICIAL_EVALUATION_PENDING')
+            frozen = await db.scalar(text('''SELECT payload->'replay_inputs' FROM mtf_history_observations
+                WHERE user_id=:uid AND id=CAST(:id AS uuid)'''),
+                dict(uid=uid,id=official['observation']['observation_id']))
+            if not frozen:
+                raise ValueError('PREVIEW_INPUTS_UNAVAILABLE')
+            seed = await candles(db,uid,request['symbol'],request['watchlist_id'],profile,cfg)
+            seed['analysis'] = official['analysis']
+            seed['indicator_config'] = {k:i.model_dump() for k,i in cfg.indicators.items()}
+            for tf,frame in seed['frames'].items():
+                frame.update({k:v for k,v in frozen['frames'].get(tf,{}).items() if k!='candles'})
+                frame['indicators'] = {key.split('.',1)[1]:[{k:p[k] for k in ('time','value')} for p in points]
+                    for key,points in frozen['rule_series'].items()
+                    if key.startswith('indicators.') and points and points[-1]['timeframe']==tf}
+        else:
+            seed = await chart.chart_data(db, uid, request['symbol'], profile, cfg,
+                                         watchlist_id=member.get('watchlist_id') or request['watchlist_id'],include_preview=False)
         families, windows = None, None
         if cfg.schema_version != 'mtf_chart_v3':
             _, _, _, families, _ = await chart.profile_context(db, uid, profile)
@@ -107,7 +127,10 @@ async def stream(ws: WebSocket):
                             await ws.send_json({'type': 'resync'})
                             return
                         member = next(m for m in members if m['symbol'] == request['symbol'])
-                        profile_id = request.get('profile_id') or member.get('profile_id')
+                        if str(member.get('profile_id')) != str(live.seed['analysis'].get('profile_id')):
+                            await ws.send_json({'type': 'resync'})
+                            return
+                        profile_id = member.get('profile_id')
                         profile, indicators, identity, _, _ = await chart.profile_context(db, uid, profile_id)
                         _, identity = chart.effective_indicators(indicators, identity, cfg)
                         if (str(profile_id or '') != str(live.seed['analysis'].get('profile_id') or '')
