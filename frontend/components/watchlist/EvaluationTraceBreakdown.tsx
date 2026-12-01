@@ -71,6 +71,10 @@ export function classifySkip(item: { status: string; reason?: string | null; cur
       currentText: null,
     };
   }
+  if (reason?.split(',').some(code => ['FEATURE_TTL_EXPIRED', 'FEATURE_STALE', 'indicator_stale'].includes(code))) {
+    return { kind: 'no_data', label: 'DADOS VENCIDOS',
+      cls: 'border-[#78350F]/40 bg-[#1A1205] text-[#FCD34D]', currentText: inputReasonLabel(reason) };
+  }
   const isNoData =
     item.status === 'SKIPPED' || (item.status === 'FAIL' && item.current_value == null);
   if (isNoData) {
@@ -86,6 +90,13 @@ export function classifySkip(item: { status: string; reason?: string | null; cur
 
 export function inputReasonLabel(reason?: string | null): string {
   const labels: Record<string, string> = {
+    FEATURE_TTL_EXPIRED: 'Leitura vencida para a validade configurada desta regra',
+    FEATURE_STALE: 'A fonte marcou a leitura desta regra como desatualizada',
+    FEATURE_AGE_UNKNOWN: 'Não foi possível confirmar a idade da leitura desta regra',
+    FEATURE_IDENTITY_NOT_AVAILABLE: 'Indicador indisponível com a origem e os parâmetros exigidos pela regra',
+    FEATURE_PROVENANCE_AMBIGUOUS: 'Mais de uma origem compatível; não foi possível confirmar a leitura',
+    FEATURE_IDENTITY_HASH_MISMATCH: 'Identidade da leitura incompatível com a regra',
+    DATA_UNAVAILABLE: 'Dado necessário para esta regra indisponível',
     PERIOD_MISMATCH: 'Período da regra ausente ou diferente do indicador calculado',
     TIMEFRAME_MISMATCH: 'Timeframe da regra diferente do indicador calculado',
     INDICATOR_PERIOD_REQUIRED: 'Informe o período do ADX usado em DI+ e DI-',
@@ -95,7 +106,7 @@ export function inputReasonLabel(reason?: string | null): string {
     indicator_invalid_value: 'Valor inválido',
     indicator_not_available: 'Indicador ausente no timeframe solicitado',
   };
-  return reason?.split(',').map(code => labels[code]).filter(Boolean).join('; ') || 'Avaliação indisponível; consulte as condições';
+  return reason?.split(',').filter(Boolean).map(code => labels[code] ?? `Motivo informado: ${code}`).join('; ') || 'Avaliação indisponível; motivo não informado';
 }
 
 export function ConditionInputDetails({ item }: { item: EvaluationTraceItem }) {

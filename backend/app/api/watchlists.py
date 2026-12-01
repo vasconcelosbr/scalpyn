@@ -3301,12 +3301,8 @@ async def _profile_display_payload(wl, user_id, db, profile_config):
     groups = {"approved": [], "rejected": [], "awaiting_data": []}
     for row in rows:
         trace = [_contract_trace_item(c) for c in row['trace']]
-        # A stale predicate is not a current pass/fail, even if it had a value.
-        if row['status'] == 'awaiting_data':
-            for item in trace:
-                item.update(status='SKIPPED', reason=','.join(row['data_reasons']))
-                if item.get('type') == 'block_rule':
-                    item.update(outcome='SKIPPED', condition_matched=None)
+        # Freshness is annotated per predicate by classify_profile_snapshot.
+        # Keep overall availability separate from individual rule evidence.
         snapshot = build_analysis_snapshot(symbol=row['symbol'], stage='L3',
             profile_id=str(wl.profile_id), status=row['status'], trace=trace,
             timestamp=row['evaluated_at'])

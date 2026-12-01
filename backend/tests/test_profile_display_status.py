@@ -12,7 +12,7 @@ from app.services.profile_runtime_config import canonical_profile_config_hash
 NOW = datetime(2026, 11, 16, 22, 21, tzinfo=timezone.utc)
 
 
-def fixture(value=65, age=20, section='block_rules', logic='AND', second=False, extra_blocks=None):
+def fixture(value=65, age=20, section='block_rules', logic='AND', second=False, extra_blocks=None, missing=False):
     condition = {'id': 'rsi', 'indicator': 'rsi', 'operator': '>=', 'value': 90,
         'source': 'ohlcv', 'source_provider': 'gate_io_candles',
         'provider_policy_id': 'closed-v1', 'timeframe': '5m', 'period': 14,
@@ -34,6 +34,8 @@ def fixture(value=65, age=20, section='block_rules', logic='AND', second=False, 
         'candle_closed': True, 'source_timestamp': NOW-timedelta(seconds=age),
         'computed_at': NOW-timedelta(seconds=age), 'available_at': NOW-timedelta(seconds=age),
         'age_seconds': age, 'stale': False}])}
+    if missing:
+        asset['_merged_indicators'].candidates = []
     contract = build_authorization_contract(asset=asset, profile_config=profile,
         legacy_decision='ALLOW', evaluated_at=NOW, profile_id='profile',
         profile_name='M5', profile_version=NOW, watchlist_id='watchlist')
@@ -163,3 +165,46 @@ def test_skipped_blocks_remain_visible_without_fabricated_readings_or_decision_c
     profile['block_rules']['blocks'][-2]['conditions'][0]['value']=-2
     assert classify(profile,row)['data_reasons']==['PROFILE_EVALUATION_OUTDATED']
     assert classify(profile,row)['trace']==[]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('unknown_age', [False, True])
+async def test_individual_freshness_and_reasons_survive_awaiting_data_api(monkeypatch, unknown_age):
+    from app.api.watchlists import _profile_display_payload
+    from app.services import profile_display_status
+
+    # Real contract evaluations: fresh tripped block, boolean skips, a filter
+    # which expires after evaluation, and a required signal with no source.
+    profile, row, _ = fixture(95, logic='OR', second=True, extra_blocks=[
+        {'id': 'later', 'conditions': [{'id': 'volume', 'indicator': 'rvol_strict', 'operator': '<', 'value': 0.5}]}])
+    stale_profile, stale_row, _ = fixture(65, age=350, section='filters')
+    missing_profile, missing_row, _ = fixture(section='signals', missing=True)
+    for name, source_profile, source_row in [('filters', stale_profile, stale_row), ('signals', missing_profile, missing_row)]:
+        profile[name] = source_profile[name]
+        row['sections'][name] = source_row['sections'][name]
+    if unknown_age:
+        row['sections']['filters']['conditions'][0]['resolved_feature']['age_seconds'] = None
+    row['profile_hash'] = canonical_profile_config_hash(profile)
+    before = deepcopy(row)
+    result = classify(profile, row, now=NOW + timedelta(seconds=11))
+    assert result['status'] == 'awaiting_data'
+    assert result['execution_authority'] is result['executable'] is False
+    assert row == before
+    result.update(symbol='BTC_USDT', evaluated_at=NOW.isoformat(), alpha_score=0,
+                  current_price=1, decision_id=1)
+    monkeypatch.setattr(profile_display_status, 'load_profile_display_rows', AsyncMock(return_value=[result]))
+    payload = await _profile_display_payload(SimpleNamespace(id='watchlist', profile_id='profile'), 'user', None, profile)
+    assert payload['approved_items'] == payload['items'] == []
+    item = payload['awaiting_data_items'][0]
+    assert item['executable'] is item['execution_authority'] is False
+    trace = item['details']['evaluation_trace']
+    expired, missing, fresh, skipped, later = trace
+    assert expired['status'] == 'SKIPPED'
+    assert expired['reason'] == ('FEATURE_AGE_UNKNOWN' if unknown_age else 'FEATURE_TTL_EXPIRED')
+    assert missing['status'] == 'SKIPPED'
+    assert missing['reason'] == ','.join(missing_row['sections']['signals']['conditions'][0]['reason_codes'])
+    assert missing['reason'] != expired['reason']
+    assert fresh['outcome'] == 'TRIPPED' and fresh['current_value'] == 95
+    assert skipped['reason'] == 'NOT_NEEDED_FOR_BOOLEAN_RESULT'
+    assert later['reason'] == 'BLOCK_RULE_SHORT_CIRCUIT'
+    assert row == before

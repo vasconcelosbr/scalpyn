@@ -474,6 +474,7 @@
           "contains_all": [
             "PROFILE_DISPLAY_DATA_SEPARATION",
             "PROFILE_DISPLAY_COMPLETE_BLOCKS",
+            "PROFILE_DISPLAY_INDIVIDUAL_REASONS",
             "awaiting_data",
             "execution_authority"
           ]
@@ -484,6 +485,7 @@
             "test_only_configured_rsi_boundary_rejects",
             "test_expired_data_is_separate_even_when_last_value_tripped_rule",
             "test_skipped_blocks_remain_visible_without_fabricated_readings_or_decision_changes",
+            "test_individual_freshness_and_reasons_survive_awaiting_data_api",
             "test_global_rules_score_and_shadow_contract_are_not_profile_vetoes",
             "test_configured_required_predicate_replay_blocks_below_and_passes_at_boundary"
           ]
