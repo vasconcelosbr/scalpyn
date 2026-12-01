@@ -179,11 +179,11 @@ async def prepared(raw, tf, cutoff, indicators, families, cfg, history=None):
     return result
 
 
-async def chart_data(db, user_id, symbol, profile_id, cfg, include_display=True, watchlist_id=None):
+async def chart_data(db, user_id, symbol, profile_id, cfg, include_display=True, watchlist_id=None, include_preview=True):
     from .market_data_service import market_data_service
     if cfg.schema_version == 'mtf_chart_v3':
         from .mtf_chart_v3 import chart_data_v3
-        return await chart_data_v3(db, user_id, symbol, profile_id, cfg, include_display, watchlist_id=watchlist_id)
+        return await chart_data_v3(db, user_id, symbol, profile_id, cfg, include_display, watchlist_id=watchlist_id, include_preview=include_preview)
     profile, indicators, identity, families, names = await profile_context(db, user_id, profile_id, include_display)
     indicators, identity = effective_indicators(indicators, identity, cfg)
     # Close snapshots first, then collect live context; observed_at is never
@@ -256,10 +256,12 @@ async def chart_data(db, user_id, symbol, profile_id, cfg, include_display=True,
                 'indicator_config': indicators, 'market_context': book,
                 'profile_config': profile.config if profile else None,
                 'as_of': analysis['observed_at_utc']}
-    from .mtf_forming_preview import forming_preview
-    preview = await asyncio.to_thread(forming_preview, symbol, raw, frames, cfg, now, spread, btc_trend,
-                                     indicators=indicators, families=families, profile_score=profile_score,
-                                     windows={tf: calculation_window(indicators, tf) for tf in raw})
+    preview = None
+    if include_preview:
+        from .mtf_forming_preview import forming_preview
+        preview = await asyncio.to_thread(forming_preview, symbol, raw, frames, cfg, now, spread, btc_trend,
+                                         indicators=indicators, families=families, profile_score=profile_score,
+                                         windows={tf: calculation_window(indicators, tf) for tf in raw})
     for tf, frame in frames.items():
         display_zones = frame_zones(frame, tf, cfg, frames['5m']['candles'][-1]['close']) if frames['5m']['candles'] and frame.get('atr') else []
         try:
@@ -360,6 +362,10 @@ async def latest_evaluations(db, user_id, watchlist_id):
 
 
 async def persist_evaluation(db, user_id, watchlist_id, data, cfg):
+    if watchlist_id == 'l3-consolidated':
+        from .mtf_live_jobs import current_config, enabled
+        if enabled(await current_config(db,user_id,lock=True)):
+            return False
     payload = dict(data["analysis"])
     if not payload.get("candle_closed_5m"):
         return False
@@ -443,6 +449,8 @@ async def run_cycle():
                 await db.commit()
                 if cfg.enabled:
                     for wid in cfg.monitored_watchlists:
+                        if wid == 'l3-consolidated' and cfg.live_processing.enabled:
+                            continue
                         items = await members(db, user_id, wid)
                         for item in items[:cfg.max_assets_per_watchlist]:
                             try:

@@ -142,7 +142,7 @@ async def load_profile_score(db, *, user_id, symbol, profile, cfg, now, watchlis
                          now=datetime.now(timezone.utc))
 
 
-async def enrich_member_scores(db, *, user_id, items, cfg, now):
+async def enrich_member_scores(db, *, user_id, items, cfg, now, score_config=None):
     """Batch narrow decision projection. No candle fetches or score recalculation."""
     from sqlalchemy import select
     from uuid import UUID
@@ -164,7 +164,7 @@ async def enrich_member_scores(db, *, user_id, items, cfg, now):
     rows = (await db.execute(latest_profile_decisions_statement(
         user_id=user_id, pairs=pairs, decision_ids=decision_ids))).mappings().all()
     rows = {(str(r['profile_id']), r['symbol'], str(r['id'])): r for r in rows}
-    config = await config_service.get_config(db, 'score', user_id) or DEFAULT_SCORE
+    config = score_config if score_config is not None else await config_service.get_config(db, 'score', user_id) or DEFAULT_SCORE
     result = []
     for item in items:
         profile = profiles.get(str(item.get('profile_id')))

@@ -184,10 +184,26 @@ class MTFProgressiveFilters(BaseModel):
     trigger_allow_empty: StrictBool = False
 
 
+class MTFLiveProcessing(BaseModel):
+    """Operational controls only; excluded from trading/configuration identity."""
+    model_config = ConfigDict(extra='forbid')
+    enabled: StrictBool = False
+    progressive_ui: StrictBool = False
+    reconcile_seconds: int = Field(default=5, ge=1, le=300)
+    evaluation_poll_seconds: int = Field(default=2, ge=1, le=300)
+    request_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    lease_seconds: int = Field(default=120, ge=10, le=900)
+    retry_seconds: int = Field(default=5, ge=1, le=300)
+    dispatch_batch: int = Field(default=100, ge=1, le=1000)
+    cache_seconds: int = Field(default=900, ge=1, le=86400)
+    calculation_lock_seconds: int = Field(default=120, ge=10, le=900)
+
+
 class MTFChartConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     schema_version: Literal["mtf_chart_v1", "mtf_chart_v2", "mtf_chart_v3"]
     presentation: MTFPresentation | None = None
+    live_processing: MTFLiveProcessing = Field(default_factory=MTFLiveProcessing)
     pump_flow: MTFPumpFlowConfig | None = None
     veto_filters: MTFVetoFilters = Field(default_factory=MTFVetoFilters)
     btc_trend_timeframe: Timeframe = "4h"
@@ -327,7 +343,7 @@ class MTFChartConfig(BaseModel):
         return list(self.candle_limits) if self.schema_version == 'mtf_chart_v3' else ['4h','1h','5m']
 
     def engine_dump(self):
-        data = self.model_dump(exclude={'presentation', 'pump_flow'})
+        data = self.model_dump(exclude={'presentation', 'pump_flow', 'live_processing'})
         # Default/off must retain every existing observation identity.
         if not self.progressive_filters or not self.progressive_filters.enabled:
             data.pop('progressive_filters', None)

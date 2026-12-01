@@ -100,10 +100,15 @@ def snapshot(data, member, cfg, history_cfg, scheduled_at):
         completeness='prospective_snapshot', future_results_separate=True)
 
 
-async def capture(db, uid, wid, member, scheduled_at):
+async def capture(db, uid, wid, member, scheduled_at, *, live_generation=None, publication_guard=None, commit=True, result_metadata=None):
     uid = UUID(str(uid))
     hc = HistoryConfig.model_validate(await config_service.get_config(db, 'mtf_history', uid) or {})
     cfg = await chart.load_config(db, uid)
+    if wid == 'l3-consolidated':
+        from .mtf_live_jobs import current_config, enabled
+        cfg = await current_config(db, uid) or cfg
+        if enabled(cfg) != (live_generation is not None):
+            return False
     if not cfg.enabled or wid not in cfg.monitored_watchlists:
         return False
     refresh_hash = member.get('_mtf_refresh_config_hash')
@@ -111,7 +116,8 @@ async def capture(db, uid, wid, member, scheduled_at):
         return False  # A newer saved configuration superseded this queued refresh.
     identity = canonical_hash(dict(user=str(uid), watchlist=wid, symbol=member['symbol'],
                                   profile=str(member.get('profile_id')), scheduled_at=scheduled_at,
-                                  **({'config_hash': refresh_hash} if refresh_hash else {})))
+                                  **({'config_hash': refresh_hash} if refresh_hash else {}),
+                                  **({'live_generation': live_generation} if live_generation is not None else {})))
     # Transaction lock and uniqueness protect retries and overlapping workers.
     if not await db.scalar(text('SELECT pg_try_advisory_xact_lock(hashtext(:k))'), {'k': 'mtf-history:'+identity}):
         return False
@@ -167,9 +173,21 @@ async def capture(db, uid, wid, member, scheduled_at):
                 producer=row['scheduler_group'],source_at=source_at,computed_at=row['time'].isoformat(),
                 role='context_only',quality=quality,age_seconds=age,producer_status=envelope.get('status'),value=envelope.get('value'),
                 metadata=envelope))
+    if publication_guard is not None:
+        await publication_guard(data)
+    elif wid == 'l3-consolidated':
+        # MTF_LIVE_SINGLE_PRODUCER: activation and late legacy commits serialize.
+        from .mtf_live_jobs import current_config, enabled
+        if enabled(await current_config(db, uid, lock=True)):
+            return False
+    import time
+    persist_started = time.monotonic()
+    if live_generation is not None:
+        payload['live_generation'] = live_generation
+        payload['processing_timings'] = data.get('processing_timings',{})
     from .mtf_signal_replay import record
     await record(db, uid, wid, payload, hc)
-    if not hc.enabled and not cfg.context_audit.enabled:
+    if not hc.enabled and not cfg.context_audit.enabled and live_generation is None:
         return True
     oid = uuid4()
     await db.execute(text('''INSERT INTO mtf_history_observations
@@ -186,6 +204,20 @@ async def capture(db, uid, wid, member, scheduled_at):
     from .shadow_observation_jobs import record as record_shadow_request
     queued = await record_shadow_request(db, observation_id=oid, user_id=uid, watchlist_id=wid,
         symbol=member['symbol'], payload=payload, cfg=cfg)
+    if publication_guard is not None:
+        from .mtf_profile_score import current_score
+        if not current_score(data['analysis'].get('score') or {},datetime.now(timezone.utc)).get('available'):
+            from .mtf_live_jobs import Superseded
+            raise Superseded('APPROVAL_EXPIRED_BEFORE_COMMIT')
+    if result_metadata is not None:
+        result_metadata.update(quality=payload['quality'],data_reasons=payload['data_reasons'],
+            timings=data.get('processing_timings',{}),score_valid_until=data['analysis'].get('score',{}).get('valid_until'))
+        result_metadata['timings']['persistence_seconds'] = time.monotonic()-persist_started
+        deadline = utc(result_metadata['score_valid_until'])
+        result_metadata['timings']['approval_validity_remaining_seconds'] = (
+            (deadline-datetime.now(timezone.utc)).total_seconds() if deadline else None)
+    if not commit:
+        return oid
     await db.commit()
     if queued:
         # Publishing is best effort after durability; the independent dispatcher

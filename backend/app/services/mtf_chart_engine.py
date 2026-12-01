@@ -124,7 +124,7 @@ def frame_zones(frame, tf, cfg, reference):
     return zones(points, frame['atr'], cfg, reference) if frame.get('atr') else []
 
 
-def indicator_history(candles: list[dict], config: dict, families: set[str], window: int | None = None, *, epoch_seconds: bool = False) -> dict[str, list[dict]]:
+def indicator_history(candles: list[dict], config: dict, families: set[str], window: int | None = None, *, epoch_seconds: bool = False, sample_times: set[int] | None = None) -> dict[str, list[dict]]:
     """Exact prefix evaluation of existing functions; no parallel TA formulas."""
     engine = FeatureEngine(config)
     df = pd.DataFrame(candles)
@@ -146,6 +146,8 @@ def indicator_history(candles: list[dict], config: dict, families: set[str], win
         if any(k not in setting for k in required):
             raise ValueError(f"INDICATOR_CONFIG_REQUIRED:{family}")
         for i in range(1, len(candles)):
+            if sample_times is not None and candles[i]['time'] not in sample_times:
+                continue
             if window is not None and i+1 < window:
                 continue
             # Warmup is represented as a missing sample, never zero.

@@ -38,6 +38,7 @@ class LivePreview:
         self.cfg = cfg
         self.raw = {tf: deepcopy(frame['candles']) for tf, frame in seed['frames'].items()}
         self.stamps = {}
+        self.calculation_state = {}
         self.families = families
         self.windows = windows
 
@@ -86,6 +87,7 @@ class LivePreview:
                                   now, analysis.get('spread_pct'), analysis.get('btc_trend'),
                                   indicators=self.seed['indicator_config'], families=self.families,
                                   windows=self.windows, flow=analysis.get('pump_flow') if self.cfg.schema_version == 'mtf_chart_v3' else None,
+                                  calculation_state=self.calculation_state,
                                   profile_score=analysis.get('score') if (analysis.get('score') or {}).get('source') == 'profile_score_v1' else None)
         preview.update(delivery='stream', source_event_at=stamp)
         return dict(type='preview', symbol=self.seed['symbol'], config_hash=analysis['config_hash'],

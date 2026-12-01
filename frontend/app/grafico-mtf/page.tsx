@@ -7,6 +7,8 @@ import { apiFetch } from '@/lib/api';
 import { MTFCandlestickChart } from '@/components/shadow-portfolio/TradeCandlestickChart';
 import { number, patternLabels, patternShort, statusLabels, shadowLabels, readingLabel, mergeChart, reasonLabel, type Analysis, type Asset, type Bootstrap, type ChartData, type HistoryItem, type MTFConfig, type MTFReport, type Preferences, type Timeframe } from '@/components/mtf/types';
 import './style.css';
+import {useMTFProgressive} from '@/components/mtf/useMTFProgressive';
+import {evaluationLabels} from '@/lib/mtfEvaluation';
 import { MTFStructurePanel, MTFStructureCompact } from '@/components/mtf/MTFStructurePanel';
 import { structureTooltip } from '@/lib/mtfStructure';
 import { chartRemovalState } from '@/lib/mtfMembership';
@@ -56,6 +58,8 @@ export default function MTFPage() {
   const [limited, setLimited] = useState(false);
   const [stale, setStale] = useState(false);
   const [membership, setMembership] = useState<'current'|'removed'>('current');
+  const activeProfile=profile || assets.find(a=>a.symbol===symbol)?.profile_id || '';
+  const progressive=useMTFProgressive(cfg,watchlist,symbol,activeProfile,refresh);
   const dataRef = useRef<ChartData | null>(null);
   const prefsRef = useRef(prefs);
   const preferenceWrite = useRef<Promise<unknown>>(Promise.resolve());
@@ -133,7 +137,7 @@ export default function MTFPage() {
     let timer: ReturnType<typeof setTimeout>;
     let first = true;
     let failures=0;
-    const key = `${watchlist}:${symbol}:${profile}`;
+    const key = `${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`;
     let inFlight = false;
     let refreshQueued = false;
     const sameContext=requestContext.current===key;
@@ -145,7 +149,8 @@ export default function MTFPage() {
       if (first) {setLoading(true);setEvaluationPending(true);}
       try {
         const query = new URLSearchParams({ watchlist_id: watchlist, symbol });
-        if (profile) query.set('profile_id', profile);
+        if (activeProfile) query.set('profile_id', activeProfile);
+        if (progressive.enabled) query.set('include_preview','false');
         if (dataRef.current?.cursor) query.set('since',dataRef.current.cursor);
         const result = await apiFetch<ChartData>(`/mtf/chart?${query}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
@@ -169,11 +174,11 @@ export default function MTFPage() {
     refreshChart.current = () => { if (inFlight) refreshQueued = true; else void poll(); };
     const start = setTimeout(() => { if(!sameContext){dataRef.current=null;setData(null);setHistory([]);setCursor(null);setError('');setStale(false);setMembership('current');} void poll(); }, 0);
     return () => { controller.abort(); clearTimeout(timer); clearTimeout(start); refreshChart.current = null; };
-  }, [cfg, watchlist, symbol, profile, refresh]);
+  }, [cfg, watchlist, symbol, profile, activeProfile, refresh]);
 
   useEffect(() => {
     if (!cfg?.presentation || !watchlist || !symbol) return;
-    const context = `${watchlist}:${symbol}:${profile}`;
+    const context = `${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`;
     const controller = new AbortController();
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout>;
@@ -217,7 +222,7 @@ export default function MTFPage() {
     };
     void connect();
     return () => { controller.abort(); clearTimeout(timer); socket?.close(); };
-  }, [cfg, watchlist, symbol, profile, refresh]);
+  }, [cfg, watchlist, symbol, profile, activeProfile, refresh]);
 
   const monitor = async () => {
     if (!cfg) return;
@@ -233,17 +238,19 @@ export default function MTFPage() {
       if (context === requestContext.current) { setHistory(v => [...v, ...h.items]); setCursor(h.next_cursor); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Falha no histórico'); }
   };
-  const historical=stale || membership==='removed';
-  const analysis = historical || loadedContext !== `${watchlist}:${symbol}:${profile}` ? undefined : data?.analysis;
-  const armingAnalysis = analysis ?? (!listError ? watchlistArmingAnalysis(assets.find(a=>a.symbol===symbol),symbol,profile,Date.now()) : undefined);
+  const historical=progressive.enabled ? progressive.state==='removed' : stale || membership==='removed';
+  const analysis = progressive.enabled ? progressive.analysis : historical || loadedContext !== `${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}` ? undefined : data?.analysis;
+  const visual = progressive.enabled ? (loadedContext===`${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}` && data?.analysis.config_hash===progressive.evaluation?.config_hash ? data : null) ?? progressive.candles : data;
+  const chartView=visual ? {...visual,analysis:progressive.enabled?analysis:('analysis' in visual?visual.analysis:undefined)} : null;
+  const armingAnalysis = analysis ?? (!progressive.enabled && !listError ? watchlistArmingAnalysis(assets.find(a=>a.symbol===symbol),symbol,profile,Date.now()) : undefined);
   const plan = analysis?.plan;
   // Consolidated membership/status comes from the same observation as Aprovados;
   // selecting a symbol or an exploratory profile must not rewrite that snapshot.
-  const shown = assets.map(a => listError ? {...a,mtf:undefined} : watchlist !== 'l3-consolidated' && a.symbol === data?.symbol ? { ...a, mtf: analysis, structure_context:data?.structure_context } : a)
+  const shown = assets.map(a => listError ? {...a,mtf:undefined} : progressive.enabled ? {...a,mtf:a.symbol===symbol?analysis:watchlistArmingAnalysis(a,a.symbol,a.profile_id??'',Date.now())} : watchlist !== 'l3-consolidated' && a.symbol === data?.symbol ? { ...a, mtf: analysis, structure_context:data?.structure_context } : a)
     .filter(a => !prefs.aligned_only || a.mtf?.status === 'ARMED' || a.mtf?.status === 'TRIGGERED')
     .sort((a,b) => (scoreOrder ? 0 : (statusOrder[a.mtf?.status ?? 'NO_TRADE'] - statusOrder[b.mtf?.status ?? 'NO_TRADE'])) || (profileScoreValue(assetProfileScore(b)) ?? -Infinity)-(profileScoreValue(assetProfileScore(a)) ?? -Infinity) || a.symbol.localeCompare(b.symbol));
   const date = (value?: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('pt-BR', { timeZone: prefs.timezone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
-  const price = data?.frames[tf].candles.at(-1)?.close;
+  const price = visual?.frames[tf]?.candles.at(-1)?.close;
   const priceText=price==null?'—':data?.price_format?number(price,data.price_format.precision):price.toLocaleString('pt-BR',{maximumSignificantDigits:16});
 
   return <div className={`mtf-screen ${prefs.theme} ${full ? 'mtf-fullscreen' : ''}`}>
@@ -280,14 +287,15 @@ export default function MTFPage() {
       <section className="mtf-center mtf-card">
         {error && <div className="mtf-error">{error}<button onClick={() => setRefresh(v=>v+1)}>Tentar novamente</button></div>}
         {membership==='removed' && <div className="mtf-warning">Ativo saiu da watchlist.{data && ' Dados anteriores disponíveis apenas para consulta histórica.'}</div>}
-        {(loading || evaluationPending) && !analysis && membership!=='removed' && <div className={`mtf-empty ${!data?'mtf-loading':''}`} role="status"><RefreshCw className="spin"/> Carregando avaliação…</div>}
-        {data && cfg?.presentation && <><div className="mtf-data-freshness">{historical?`CONSULTA HISTÓRICA · dados de ${date(data.as_of)} · sem confirmação de oportunidade atual`:`Dados consultados em ${date(data.as_of)}`}</div><MTFCandlestickChart data={data} timeframe={tf} preferences={prefs} config={cfg.presentation} onPreference={preference} targetEnabled={watchlist==='l3-consolidated'} analysisCurrent={!!analysis}/></>}
-        {!data && !loading && !evaluationPending && !error && membership!=='removed' && <div className="mtf-empty mtf-welcome"><Activity size={42}/><h2>O contexto antes do gatilho.</h2><p>Selecione uma oportunidade para conectar estrutura, zona e price action.</p><span>ESTRUTURA {(cfg?.timeframes?.structure ?? '4h').toUpperCase()} → ZONA {(cfg?.timeframes?.zone ?? '1h').toUpperCase()} → GATILHO {(cfg?.timeframes?.trigger ?? '5m').toUpperCase()}</span></div>}
+        {!progressive.enabled && (loading || evaluationPending) && !analysis && membership!=='removed' && <div className={`mtf-empty ${!data?'mtf-loading':''}`} role="status"><RefreshCw className="spin"/> Carregando avaliação…</div>}
+        {progressive.enabled && <div className="mtf-data-freshness" role="status">{progressive.error ?? evaluationLabels[progressive.state]}{progressive.evaluation?.reason_codes.length ? ` · ${progressive.evaluation.reason_codes.map(code=>reasonLabel(code,cfg?.presentation)).join(' · ')}` : ''}</div>}
+        {chartView?.frames[tf] && cfg?.presentation && <><div className="mtf-data-freshness">{historical?`CONSULTA HISTÓRICA · dados de ${date(chartView.as_of)} · sem confirmação de oportunidade atual`:`Dados consultados em ${date(chartView.as_of)}`}</div><MTFCandlestickChart data={chartView} timeframe={tf} preferences={prefs} config={cfg.presentation} onPreference={preference} targetEnabled={watchlist==='l3-consolidated'} analysisCurrent={!!analysis}/></>}
+        {!chartView && !progressive.enabled && !loading && !evaluationPending && !error && membership!=='removed' && <div className="mtf-empty mtf-welcome"><Activity size={42}/><h2>O contexto antes do gatilho.</h2><p>Selecione uma oportunidade para conectar estrutura, zona e price action.</p><span>ESTRUTURA {(cfg?.timeframes?.structure ?? '4h').toUpperCase()} → ZONA {(cfg?.timeframes?.zone ?? '1h').toUpperCase()} → GATILHO {(cfg?.timeframes?.trigger ?? '5m').toUpperCase()}</span></div>}
       </section>
       {right && <aside className="mtf-analysis">
-        <MTFArmingRoadmap key={`arming:${watchlist}:${symbol}:${profile}`} analysis={armingAnalysis} symbol={symbol} date={date} precision={data?.symbol===symbol ? data.price_format?.precision : undefined} fromWatchlist={!analysis}/>
-        {cfg?.presentation && <MTFPumpFlow key={`flow:${watchlist}:${symbol}:${profile}`} context={analysis?.pump_flow} watchlist={watchlist} pollSeconds={cfg.presentation.watchlist_poll_seconds} timezone={prefs.timezone} stale={historical} />}
-        <MTFTriggerDiagnostics key={`${watchlist}:${symbol}:${profile}`} analysis={analysis} symbol={symbol} date={date}
+        <MTFArmingRoadmap key={`arming:${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`} analysis={armingAnalysis} symbol={symbol} date={date} precision={data?.symbol===symbol ? data.price_format?.precision : undefined} fromWatchlist={!analysis}/>
+        {cfg?.presentation && <MTFPumpFlow key={`flow:${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`} context={analysis?.pump_flow} watchlist={watchlist} pollSeconds={cfg.presentation.watchlist_poll_seconds} timezone={prefs.timezone} stale={historical} />}
+        <MTFTriggerDiagnostics key={`${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`} analysis={analysis} symbol={symbol} date={date}
           pending={historical ? 'Avaliação indisponível ou desatualizada. Aguardando atualização.' : undefined}/>
         <section className="mtf-card"><div className="mtf-card-title"><strong>Plano simulado · {(analysis?.stage_timeframes?.trigger ?? '5m').toUpperCase()}</strong><Badge analysis={analysis}/></div><div className="mtf-panel-body">
           <MTFEntryContext analysis={analysis} presentation={cfg?.presentation} structure={data?.structure_context} precision={data?.price_format?.precision} timezone={prefs.timezone}/>
