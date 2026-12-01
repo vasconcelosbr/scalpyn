@@ -12,7 +12,7 @@ from app.services.profile_runtime_config import canonical_profile_config_hash
 NOW = datetime(2026, 11, 16, 22, 21, tzinfo=timezone.utc)
 
 
-def fixture(value=65, age=20, section='block_rules', logic='AND', second=False):
+def fixture(value=65, age=20, section='block_rules', logic='AND', second=False, extra_blocks=None):
     condition = {'id': 'rsi', 'indicator': 'rsi', 'operator': '>=', 'value': 90,
         'source': 'ohlcv', 'source_provider': 'gate_io_candles',
         'provider_policy_id': 'closed-v1', 'timeframe': '5m', 'period': 14,
@@ -26,6 +26,7 @@ def fixture(value=65, age=20, section='block_rules', logic='AND', second=False):
         profile[section] = {'logic': logic, 'conditions': [condition]}
     if second:
         profile['block_rules']['blocks'][0]['conditions'].append({**condition, 'id':'rsi-upper', 'operator':'<', 'value':95})
+    profile['block_rules']['blocks'].extend(extra_blocks or [])
     asset = {'symbol': 'BTC_USDT', '_merged_indicators': SimpleNamespace(candidates=[{
         'indicator': 'rsi', 'actual': value, 'source': 'gate_candles',
         'source_provider': 'gate_io_candles', 'provider_policy_id': 'closed-v1',
@@ -135,3 +136,30 @@ def test_missing_condition_evidence_waits():
     profile,row,_ = fixture()
     row['sections']['block_rules']['blocks'][0]['conditions'] = []
     assert classify(profile,row)['status'] == 'awaiting_data'
+
+
+def test_skipped_blocks_remain_visible_without_fabricated_readings_or_decision_changes():
+    from app.api.watchlists import _contract_trace_item
+    extra = [
+        {'id':'rvol','logic':'AND','conditions':[{'id':'volume','indicator':'rvol_strict','operator':'<','value':0.5}]},
+        {'id':'exhaustion','logic':'OR','conditions':[
+            {'id':'high','indicator':'recent_high_15m_distance_pct','operator':'>','value':-1},
+            {'id':'bb','indicator':'bb_upper_distance_pct','operator':'>','value':-1}]},
+        {'id':'disabled','enabled':False,'conditions':[{'indicator':'never_show','operator':'>','value':0}]},
+    ]
+    profile,row,contract = fixture(95,logic='OR',second=True,extra_blocks=extra)
+    original = deepcopy(row)
+    result = classify(profile,row)
+    assert result['status']=='rejected' and result['data_reasons']==[]
+    assert result['execution_authority'] is False
+    assert row==original  # persisted execution evidence stays immutable
+    visible = [_contract_trace_item(c) for c in result['trace']]
+    assert [v['indicator'] for v in visible]==['rsi','rsi','rvol_strict','recent_high_15m_distance_pct','bb_upper_distance_pct']
+    assert visible[0]['outcome']=='TRIPPED'
+    assert visible[1]['reason']=='NOT_NEEDED_FOR_BOOLEAN_RESULT'
+    assert [v['expected'] for v in visible[2:]]==['0.5','-1','-1']
+    assert all(v['current_value'] is None and v['outcome']=='SKIPPED' and v['reason']=='BLOCK_RULE_SHORT_CIRCUIT' for v in visible[2:])
+    assert classify(profile,row,now=NOW+timedelta(seconds=341))['status']=='awaiting_data'
+    profile['block_rules']['blocks'][-2]['conditions'][0]['value']=-2
+    assert classify(profile,row)['data_reasons']==['PROFILE_EVALUATION_OUTDATED']
+    assert classify(profile,row)['trace']==[]

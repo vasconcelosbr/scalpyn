@@ -41,6 +41,15 @@ type SkipDisplay = {
 
 export function classifySkip(item: { status: string; reason?: string | null; current_value?: unknown }): SkipDisplay | null {
   const reason = item.reason ?? null;
+  if (reason === 'BLOCK_RULE_SHORT_CIRCUIT' || reason === 'NOT_NEEDED_FOR_BOOLEAN_RESULT') {
+    return {
+      kind: 'cascade', label: 'PULADO',
+      cls: 'border-[#1E2433] bg-[#0B1220] text-[#64748B]',
+      currentText: reason === 'BLOCK_RULE_SHORT_CIRCUIT'
+        ? 'Não avaliado: bloqueio já definido anteriormente'
+        : 'Não avaliado: resultado do grupo já definido',
+    };
+  }
   if (reason === 'cascade_short_circuit') {
     return {
       kind: 'cascade',

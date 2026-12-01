@@ -473,6 +473,7 @@
           "path": "backend/app/services/profile_display_status.py",
           "contains_all": [
             "PROFILE_DISPLAY_DATA_SEPARATION",
+            "PROFILE_DISPLAY_COMPLETE_BLOCKS",
             "awaiting_data",
             "execution_authority"
           ]
@@ -482,6 +483,7 @@
           "contains_all": [
             "test_only_configured_rsi_boundary_rejects",
             "test_expired_data_is_separate_even_when_last_value_tripped_rule",
+            "test_skipped_blocks_remain_visible_without_fabricated_readings_or_decision_changes",
             "test_global_rules_score_and_shadow_contract_are_not_profile_vetoes",
             "test_configured_required_predicate_replay_blocks_below_and_passes_at_boundary"
           ]
