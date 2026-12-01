@@ -60,6 +60,21 @@ def classify_profile_snapshot(row, profile_config, *, watchlist_id, profile_id,
             return pending("PROFILE_EVALUATION_INCOMPLETE")
         if audit.get("status") == "NOT_NEEDED_FOR_BOOLEAN_RESULT":
             if rejected:
+                # PROFILE_DISPLAY_COMPLETE_BLOCKS: keep configured predicates
+                # visible even when the frozen execution skipped the entire
+                # block. These are display-only placeholders, never readings.
+                conditions = block.get("conditions")
+                conditions = [block] if conditions is None else conditions
+                configured.append({"conditions": [{
+                    "section": "block_rules", "rule_id": key,
+                    "condition_id": c.get("id") or c.get("condition_id"),
+                    "indicator": c.get("indicator") or c.get("field"),
+                    "operator": c.get("operator"),
+                    "expected": {k: c[k] for k in ("value", "min", "max") if k in c},
+                    "actual": None, "status": "NOT_NEEDED_FOR_BOOLEAN_RESULT",
+                    "reason_codes": ["BLOCK_RULE_SHORT_CIRCUIT"],
+                    "display_only": True,
+                } for c in conditions if c.get("enabled", True) is not False]})
                 continue
             return pending("PROFILE_EVALUATION_INCOMPLETE")
         expected = block.get("conditions")

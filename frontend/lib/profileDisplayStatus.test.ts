@@ -27,3 +27,19 @@ test('profile rejection does not invent a global flow restriction',()=>{
   assert.doesNotMatch(html,/Aguardando dados de fluxo atualizados|Sem autorização de entrada confirmada/);
   assert.match(html,/Rejected<\/div><div[^>]*>1<\/div>/);
 });
+
+
+test('skipped block predicates stay visible with thresholds and no missing-data claim',()=>{
+  const value=item('rejected');
+  value.details.evaluation_trace=[
+    {type:'block_rule',indicator:'rvol_strict',condition:'rvol_strict < 0.5',expected:'0.5',current_value:null,status:'SKIPPED',reason:'BLOCK_RULE_SHORT_CIRCUIT',outcome:'SKIPPED'},
+    {type:'block_rule',indicator:'bb_upper_distance_pct',condition:'bb_upper_distance_pct > -1',expected:'-1',current_value:null,status:'SKIPPED',reason:'BLOCK_RULE_SHORT_CIRCUIT',outcome:'SKIPPED'},
+    {type:'block_rule',indicator:'di_trend',condition:'di_trend is_false False',expected:'False',current_value:null,status:'SKIPPED',reason:'NOT_NEEDED_FOR_BOOLEAN_RESULT',outcome:'SKIPPED'},
+  ];
+  const html=render(value);
+  assert.match(html,/rvol_strict/);assert.match(html,/bb_upper_distance_pct/);
+  assert.match(html,/PULADO/);assert.match(html,/bloqueio já definido anteriormente/);
+  assert.match(html,/resultado do grupo já definido/);
+  assert.match(html,/>0.5<\/span>/);assert.match(html,/>-1<\/span>/);
+  assert.doesNotMatch(html,/SEM DADOS|TRIPPED|condição não disparou/);
+});
