@@ -25,7 +25,7 @@ jobs:
       - working-directory: frontend
         run: node --import tsx --test lib/profileBlockTimeframe.test.ts lib/profileConditionState.test.ts lib/profileImportPreflight.test.ts lib/indicatorCatalog.test.ts
       - working-directory: frontend
-        run: node --import tsx --test lib/mtfStructure.test.ts lib/mtfEntryContext.test.ts lib/mtfProfileScore.test.ts lib/mtfRuleEditor.test.ts lib/mtfProgressiveFilters.test.ts
+        run: node --import tsx --test lib/mtfStructure.test.ts lib/mtfEntryContext.test.ts lib/mtfProfileScore.test.ts lib/mtfRuleEditor.test.ts lib/mtfProgressiveFilters.test.ts lib/mtfEvaluation.test.ts
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -63,6 +63,7 @@ jobs:
       - working-directory: backend
         run: |
           python -m alembic heads
+          python -m pytest -q tests/test_mtf_live_jobs.py tests/test_mtf_live_calculation.py tests/test_mtf_progressive_read.py
           python -m pytest -q tests/test_configurable_exhaustion.py tests/test_exhaustion_runtime.py tests/test_score_capabilities_api.py
           python -m pytest -q tests/test_watchlist_asset_diagnostic.py tests/test_watchlist_score_breakdown.py tests/test_l3_rejected_profile_audit.py
           python -m pytest -q tests/test_profile_block_timeframes.py tests/test_profile_block_producer_identities.py
