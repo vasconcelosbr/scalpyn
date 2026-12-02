@@ -170,7 +170,11 @@ def _governed_envelopes(
             "parameters": _parameters_for_indicator(key, config),
             **config_identity,
         })
-        if key in {"adx_slope_3", "higher_highs_5", "bb_upper_distance_pct", "macd_hist_slope_3", "rsi_6"}:
+        # Match the calculation identities used by the profile catalog and
+        # the other producers. Family configuration (enabled/periods/etc.)
+        # is not a formula parameter; RVOL uses lookback, not family.period.
+        if key in {"adx_slope_3", "higher_highs_5", "bb_upper_distance_pct", "macd_hist_slope_3", "rsi_6",
+                   "rsi", "di_trend", "rvol_strict"}:
             identity = block_identities.get(key) or {}
             envelope["period"] = identity.get("period")
             envelope["parameters"] = identity.get("parameters", {})

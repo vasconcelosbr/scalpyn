@@ -7,6 +7,39 @@ from app.services.score_catalog import catalog
 from app.services.profile_indicator_contract import validate_profile_execution_structure
 
 
+@pytest.mark.parametrize('timeframe', ['15m', '1h'])
+@pytest.mark.parametrize('indicator,settings,expected', [
+    ('rsi', {'rsi': {'enabled': True, 'period': 14, 'periods': [6]}},
+     {'period': 14, 'parameters': {}}),
+    ('di_trend', {'adx': {'enabled': True, 'period': 10}},
+     {'period': 10, 'parameters': {}}),
+    ('rvol_strict', {'rvol_strict': {'enabled': True, 'lookback': 27}},
+     {'period': 27, 'parameters': {'baseline': 'previous_candles_excluding_current'}}),
+])
+def test_mtf_producer_identity_matches_profile_contract(timeframe, indicator, settings, expected):
+    from app.tasks.compute_mtf_indicators import _governed_envelopes
+    from app.services.l3_authorization_contract_v3 import (
+        _identity_mismatch_reasons, _expected_identity, _matches_identity,
+    )
+    now = datetime.now(timezone.utc)
+    payload = _governed_envelopes(
+        {indicator: False if indicator == 'di_trend' else 42.0},
+        timeframe=timeframe, source_timestamp=now, source_provider='gate.io',
+        config=settings, config_identity={}, computed_at=now,
+        capture_contract_version='fixture', source_ingested_at=now,
+    )[indicator]
+    assert {key: payload[key] for key in expected} == expected
+    reference = dict(indicator=indicator, source='ohlcv', timeframe=timeframe,
+                     source_provider='gate.io', provider_policy_id='spot_gate_closed_ohlcv_v1',
+                     candle_policy='CLOSED_ONLY', **expected)
+    scope = {'exchange': 'gate_io', 'market_type': 'spot', 'normalized_symbol': 'TEST_USDT'}
+    candidate = dict(payload, indicator=indicator, source='ohlcv', market_scope=scope)
+    assert _matches_identity(candidate, _expected_identity(reference, scope), reference['provider_policy_id'])
+    # A genuinely different calculation must still be rejected.
+    reference['period'] += 1
+    assert _identity_mismatch_reasons(_expected_identity(reference, scope), reference['provider_policy_id'], [candidate]) == ['PERIOD_MISMATCH']
+
+
 def rule(indicator, value, **identity):
     return dict(id=indicator, indicator=indicator, type='threshold', operator='<', value=value, max_age_seconds=120, **identity)
 
