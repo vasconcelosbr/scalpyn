@@ -18,7 +18,7 @@ def _utc(value):
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
-def select_price_position(candidate, *, now, market_type):
+def select_price_position(candidate, *, now, market_type, row_market_type=None):
     """Validate the newest observation; never resurrect an older valid value."""
     metadata = {"timeframe": PRICE_POSITION_TIMEFRAME, "scheduler_group": "microstructure"}
     if candidate is None:
@@ -29,14 +29,22 @@ def select_price_position(candidate, *, now, market_type):
         "sample_count", "period", "parameters", "base_close", "reference_value",
     ) if key in envelope})
     expected_hash = envelope.pop("envelope_hash", None)
+    # SCORE_EXACT_ROW_PROVENANCE: the on-demand scheduler stores identity
+    # in the indexed row columns, while compute_5m also embeds it in JSON.
+    # Only the exact-series provider may supply the row's market identity.
+    # Verify the original envelope before resolving missing row metadata.
     if (not expected_hash or expected_hash != canonical_hash(envelope)
-            or envelope.get("timeframe") != PRICE_POSITION_TIMEFRAME
-            or envelope.get("market_type") != market_type
-            or envelope.get("scheduler_group") != "microstructure"
+            or envelope.get("timeframe", candidate.get("timeframe")) != PRICE_POSITION_TIMEFRAME
+            or envelope.get("market_type", row_market_type) != market_type
+            or envelope.get("scheduler_group", candidate.get("group")) != "microstructure"
             or envelope.get("candle_closed") is not True):
         return None, {**metadata, "unavailable_reason": "SOURCE_IDENTITY_INVALID"}
+    if "computed_at" not in envelope:
+        metadata["computed_at"] = candidate.get("computed_at")
+        metadata["identity_source"] = "exact_series_row"
     source_at = _utc(envelope.get("source_timestamp"))
-    available_at = _utc(envelope.get("available_at") or envelope.get("computed_at"))
+    available_at = _utc(envelope.get("available_at") or envelope.get("computed_at")
+                        or candidate.get("available_at"))
     if source_at is None or available_at is None or source_at > now or available_at > now:
         return None, {**metadata, "unavailable_reason": "SOURCE_TIME_INVALID"}
     if candidate.get("stale") or (now - source_at).total_seconds() > MICROSTRUCTURE_STALE_SECONDS:
@@ -83,7 +91,9 @@ async def prepare_price_position_score_inputs(db, assets):
                            and c.get("timeframe") == PRICE_POSITION_TIMEFRAME
                            and (c.get("scheduler_group") or c.get("group")) == "microstructure"]
                 latest = max(matches, key=lambda c: _utc(c.get("computed_at")) or datetime.min.replace(tzinfo=timezone.utc)) if matches else None
-                value, metadata = select_price_position(latest, now=now, market_type=market_type)
+                value, metadata = select_price_position(
+                    latest, now=now, market_type=market_type, row_market_type=market_type,
+                )
                 asset["indicators"][key] = asset[key] = value
                 asset["_score_indicator_metadata"][key] = metadata
     return prepared

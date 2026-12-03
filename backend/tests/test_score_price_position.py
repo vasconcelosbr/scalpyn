@@ -123,3 +123,32 @@ async def test_pipeline_persists_source_metadata():
                                             is_futures=False, emit_metrics=False)
     operand = _decision_metrics(asset,{})["score_provenance"]["calculation"]["rules"][0]["operands"]["ema200_distance_pct"]
     assert operand["extras"]["source_timestamp"] == NOW.isoformat()
+
+
+@pytest.mark.asyncio
+async def test_on_demand_envelope_uses_exact_row_identity_without_losing_value(monkeypatch):
+    from app.services import indicators_provider
+    from app.services.profile_runtime_config import canonical_hash
+    # Production on-demand rows retain candle identity and a valid envelope
+    # hash, but keep market/group/availability in the relational row only.
+    payload = source().candidates[0]["envelope"].copy()
+    for key in ("envelope_hash", "market_type", "scheduler_group", "computed_at", "available_at"):
+        payload.pop(key, None)
+    payload["envelope_hash"] = canonical_hash(payload)
+    rows = merge_indicator_rows([("microstructure", NOW, "5m", {"ema200_distance_pct": payload})], now=NOW)
+    monkeypatch.setattr(indicators_provider, "get_timeframe_indicators", AsyncMock(return_value={"ALGO_USDT": rows}))
+    asset = {"symbol": "ALGO_USDT", "indicators": {"ema200_distance_pct": None}}
+    result = (await prepare_price_position_score_inputs(object(), [asset]))[0]
+    assert result["indicators"]["ema200_distance_pct"] == payload["value"]
+    metadata = result["_score_indicator_metadata"]["ema200_distance_pct"]
+    assert metadata["identity_source"] == "exact_series_row"
+    assert metadata["computed_at"] == NOW
+    assert "unavailable_reason" not in metadata
+    # An unscoped candidate cannot supply missing market identity itself.
+    assert select_price_position(rows.candidates[0], now=NOW, market_type="spot")[0] is None
+    # Row identity never overrides contradictory, signed envelope identity.
+    payload["market_type"] = "futures"
+    payload.pop("envelope_hash")
+    payload["envelope_hash"] = canonical_hash(payload)
+    rows.candidates[0]["envelope"] = payload
+    assert select_price_position(rows.candidates[0], now=NOW, market_type="spot", row_market_type="spot")[0] is None

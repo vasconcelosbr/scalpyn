@@ -29,6 +29,20 @@ test('frozen operands explain their own timeframe and missing source',()=>{
  assert.match(html,/Dados da fonte vencidos/);
  assert.match(html,/Dado indisponível/);
 });
+test('valid distance operands stay readable without optional producer metadata',()=>{
+ const captured=structuredClone(evidence);
+ captured.calculation!.rules=[{
+  rule_id:'ema200',category:'market_structure',rule:{indicator:'ema200_distance_pct',operator:'>',value:0},
+  resolved_indicator:'ema200_distance_pct',actual:8.9485,
+  operands:{ema200_distance_pct:{value:8.9485,source:'gate_candles',status:'VALID',extras:{timeframe:'5m',source_timestamp:'2026-12-03T16:35:00Z'}}},
+  possible_points:3,awarded_points:3,matched:true,status:'MATCHED',
+ }];
+ const html=renderToStaticMarkup(createElement(FrozenScoreBreakdown,{score:55.2,evidence:captured}));
+ assert.match(html,/ema200_distance_pct: 8.9485/);
+ assert.match(html,/Timeframe da fonte: 5m/);
+ assert.match(html,/Pontuou/);
+ assert.doesNotMatch(html,/Dado indisponível|Origem ou candle inválido/);
+});
 for(const status of ['approved','rejected','awaiting_data'] as const)test(`${status} shows the same captured breakdown`,()=>{
  const item:WatchlistDecisionItem={symbol:'ALGO_USDT',status,profile_id:'p',alpha_score:55.2,score_breakdown:evidence,failed_indicators:[],conditions:[],current_values:{},expected_values:{},details:{filters:[],indicators:[],conditions:[],current_values:{},expected_values:{},evaluation_trace:[]}};
  const html=renderToStaticMarkup(createElement(WatchlistDecisionTable,{items:[item],loading:false,expandedRow:watchlistDecisionRowKey(item),onExpandedRowChange:()=>{}}));

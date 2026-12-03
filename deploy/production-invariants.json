@@ -14,6 +14,7 @@
           "path": "backend/app/services/score_price_position.py",
           "contains_all": [
             "SCORE_FIXED_PRICE_POSITION",
+            "SCORE_EXACT_ROW_PROVENANCE",
             "SOURCE_STALE",
             "SOURCE_IDENTITY_INVALID",
             "groups=[\"microstructure\"]"
@@ -32,6 +33,7 @@
             "SCORE_FIXED_PRICE_POSITION_REGRESSION",
             "test_profile_cannot_erase_fixed_distances_and_score_freezes_source",
             "test_newest_null_or_missing_source_never_resurrects_old_values",
+            "test_on_demand_envelope_uses_exact_row_identity_without_losing_value",
             "test_declared_condition_keeps_its_own_timeframe"
           ]
         },
