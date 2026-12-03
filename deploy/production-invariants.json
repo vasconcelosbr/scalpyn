@@ -3993,6 +3993,27 @@
           ]
         }
       ]
+    },
+    {
+      "id": "mtf-control-delivery-grace",
+      "description": "Fast MTF control ticks retain bounded delivery grace so transport jitter cannot starve durable evaluations.",
+      "files": [
+        {
+          "path": "backend/app/tasks/celery_app.py",
+          "contains_all": [
+            "MTF_CONTROL_DELIVERY_GRACE",
+            "_sched_opts.setdefault(\"expires\", max(float(_sched_interval) * 3.0, 60.0))"
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_control_delivery.py",
+          "contains_all": [
+            "test_control_tick_survives_delivery_jitter_but_still_expires",
+            "assert not request.maybe_expire()",
+            "assert request.eta is None"
+          ]
+        }
+      ]
     }
   ]
 }

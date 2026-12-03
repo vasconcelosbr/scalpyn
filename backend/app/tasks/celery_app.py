@@ -858,7 +858,10 @@ celery_app.conf.beat_schedule = {
     "mtf_live_control": {
         "task": "app.tasks.mtf_live_control.tick",
         "schedule": 1.0,
-        "options": {"queue": QUEUE_MTF_CONTROL, "expires": 1},
+        # MTF_CONTROL_DELIVERY_GRACE: use the shared bounded backlog expiry.
+        # Expiry equal to cadence silently revokes fresh control ticks under
+        # transport/scheduling jitter and strands durable evaluation requests.
+        "options": {"queue": QUEUE_MTF_CONTROL},
     },
     "mtf_history_after_close": {
         "task": "app.tasks.mtf_history.dispatch",
