@@ -7,6 +7,28 @@
   },
   "required_features": [
     {
+      "id": "l3-reread-source-age-dedup",
+      "description": "A second read of the same governed row cannot create ambiguous provenance merely because source age changed; real producer and value conflicts remain fail-closed.",
+      "files": [
+        {
+          "path": "backend/app/services/l3_authorization_contract_v3.py",
+          "contains_all": [
+            "L3_REREAD_SOURCE_AGE",
+            "frozenset({\"age_seconds\", \"source_age_seconds\", \"stale\"})"
+          ]
+        },
+        {
+          "path": "backend/tests/test_l3_reread_source_age.py",
+          "contains_all": [
+            "L3_REREAD_SOURCE_AGE_REGRESSION",
+            "test_reread_source_age_deduplicates_only_identical_observations",
+            "FEATURE_PROVENANCE_AMBIGUOUS",
+            "FEATURE_TTL_EXPIRED"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mtf-publication-profile-scan",
       "description": "Committed MTF candle publication dispatches a bounded follow-up scan on the existing serial queue without changing saved rules or freshness limits.",
       "files": [
