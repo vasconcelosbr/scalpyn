@@ -3147,6 +3147,7 @@ async def _apply_robust_authoritative_scoring(
         try:
             envelopes = envelope_indicators(
                 str(symbol), indicators, flow_source_hint=flow_hint,
+                indicator_metadata=asset.get("_score_indicator_metadata"),
             )
             validation = validate_indicator_integrity(envelopes)
             result = calculate_score_with_confidence(envelopes, rules)

@@ -7,6 +7,45 @@
   },
   "required_features": [
     {
+      "id": "score-fixed-price-position",
+      "description": "Score distance metrics retain their governed closed M5 source across profile timeframes; stale, missing and invalid sources stay unavailable, with frozen provenance.",
+      "files": [
+        {
+          "path": "backend/app/services/score_price_position.py",
+          "contains_all": [
+            "SCORE_FIXED_PRICE_POSITION",
+            "SOURCE_STALE",
+            "SOURCE_IDENTITY_INVALID",
+            "groups=[\"microstructure\"]"
+          ]
+        },
+        {
+          "path": "backend/app/services/block_condition_timeframe.py",
+          "contains_all": [
+            "prepare_price_position_score_inputs",
+            "key not in PRICE_POSITION_DISTANCE_KEYS"
+          ]
+        },
+        {
+          "path": "backend/tests/test_score_price_position.py",
+          "contains_all": [
+            "SCORE_FIXED_PRICE_POSITION_REGRESSION",
+            "test_profile_cannot_erase_fixed_distances_and_score_freezes_source",
+            "test_newest_null_or_missing_source_never_resurrects_old_values",
+            "test_declared_condition_keeps_its_own_timeframe"
+          ]
+        },
+        {
+          "path": "frontend/components/watchlist/FrozenScoreBreakdown.tsx",
+          "contains_all": [
+            "Timeframe da fonte:",
+            "Horário da fonte:",
+            "SOURCE_STALE"
+          ]
+        }
+      ]
+    },
+    {
       "id": "exhaustion-closed-window",
       "description": "Select eligible closed candles before limiting the exhaustion history; an unsettled candle must not erase the prior valid window, while gaps, invalid identity and expiry remain unavailable.",
       "files": [

@@ -148,6 +148,7 @@ def envelope_indicators(
     timestamp: Optional[datetime] = None,
     source_timestamps: Optional[Mapping[str, datetime]] = None,
     flow_source_hint: Optional[str] = None,
+    indicator_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None,
 ) -> Dict[str, IndicatorEnvelope]:
     """Wrap a flat indicator dict into a name -> envelope mapping."""
     if timestamp is None:
@@ -190,6 +191,7 @@ def envelope_indicators(
         env = wrap_indicator(
             name=name, value=value, source=source,
             timestamp=ts, now=timestamp,
+            extras=dict((indicator_metadata or {}).get(name) or {}),
         )
         out[name] = env
     return out

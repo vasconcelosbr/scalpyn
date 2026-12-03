@@ -2,7 +2,7 @@
 
 import { formatDateTime } from '@/lib/datetime';
 
-type Operand = { value: unknown; source?: string; timestamp?: string; status?: string; extras?: { timeframe?: string; period?: number } };
+type Operand = { value: unknown; source?: string; timestamp?: string; status?: string; extras?: { timeframe?: string; period?: number; source_timestamp?: string; unavailable_reason?: string } };
 export type FrozenScoreRule = {
   rule_id: string; category: string; resolved_indicator: string; actual: unknown;
   rule: { indicator?: string; operator?: string; value?: unknown; min?: number; max?: number; timeframe?: string; period?: number };
@@ -18,6 +18,13 @@ export type FrozenScoreEvidence = {
 
 const categories: Record<string, string> = { liquidity: 'Liquidez', market_structure: 'Estrutura de mercado', momentum: 'Momentum', signal: 'Sinal' };
 const statuses: Record<string, string> = { MATCHED: 'Pontuou', NOT_MATCHED: 'Não atendida', DATA_UNAVAILABLE: 'Dado indisponível', IGNORED_NON_POSITIVE_POINTS: 'Não pontuável neste motor' };
+const unavailableReasons: Record<string, string> = {
+  SOURCE_NOT_AVAILABLE: 'Série de origem indisponível',
+  SOURCE_IDENTITY_INVALID: 'Origem ou candle inválido',
+  SOURCE_TIME_INVALID: 'Horário da fonte inválido',
+  SOURCE_STALE: 'Dados da fonte vencidos',
+  SOURCE_VALUE_UNAVAILABLE: 'Indicador sem valor válido na fonte',
+};
 const scoreTimestamp = (value: string) => formatDateTime(value, { dateStyle: 'short', timeStyle: 'medium' });
 export function scoreEvidenceValue(value: unknown): string {
   if (value == null) return 'Não disponível';
@@ -60,7 +67,7 @@ export function FrozenScoreBreakdown({ evidence, score, pending = false }: {
               <td className="min-w-[220px] px-3 py-3 text-[#CBD5E1]"><div className="font-mono">{scoreRuleCondition(row)}</div><div className="mt-1 text-[#94A3B8]">{categories[row.category] ?? row.category}</div><div className="mt-1 text-[10px] text-[#94A3B8]">Regra: {row.rule_id}</div>
                 {row.rule.timeframe && <div className="mt-1">Timeframe configurado na regra: {row.rule.timeframe}</div>}
               </td>
-              <td className="min-w-[230px] px-3 py-3 text-[#CBD5E1]">{Object.entries(row.operands).map(([name, operand]) => <div key={name} className="mb-2"><div className="font-mono">{name}: {scoreEvidenceValue(operand?.value)}</div><div className="mt-1 text-[10px] text-[#94A3B8]">Fonte: {operand?.source ?? 'Não registrada'} · {operand?.status ?? 'Sem dados'}</div>{operand?.timestamp && <div className="text-[10px] text-[#94A3B8]">Registro: {scoreTimestamp(operand.timestamp)}</div>}</div>)}</td>
+              <td className="min-w-[230px] px-3 py-3 text-[#CBD5E1]">{Object.entries(row.operands).map(([name, operand]) => <div key={name} className="mb-2"><div className="font-mono">{name}: {scoreEvidenceValue(operand?.value)}</div><div className="mt-1 text-[10px] text-[#94A3B8]">Fonte: {operand?.source ?? 'Não registrada'} · {operand?.status ?? 'Sem dados'}</div>{operand?.extras?.timeframe && <div className="text-[10px] text-[#94A3B8]">Timeframe da fonte: {operand.extras.timeframe}</div>}{operand?.extras?.source_timestamp && <div className="text-[10px] text-[#94A3B8]">Horário da fonte: {scoreTimestamp(operand.extras.source_timestamp)}</div>}{operand?.extras?.unavailable_reason && <div className="text-[10px] text-amber-300">{unavailableReasons[operand.extras.unavailable_reason] ?? 'Dados da fonte indisponíveis'}</div>}{operand?.timestamp && <div className="text-[10px] text-[#94A3B8]">Registro: {scoreTimestamp(operand.timestamp)}</div>}</div>)}</td>
               <td className={`px-3 py-3 ${row.matched ? 'text-emerald-300' : row.status === 'DATA_UNAVAILABLE' ? 'text-amber-300' : 'text-[#94A3B8]'}`}>{statuses[row.status] ?? row.status}</td>
               <td className="whitespace-nowrap px-3 py-3 font-mono text-[#CBD5E1]">{row.awarded_points} / {row.possible_points}</td>
             </tr>)}</tbody>

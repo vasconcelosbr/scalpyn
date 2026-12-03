@@ -9,6 +9,16 @@ import numpy as np
 import pandas as pd
 
 
+# These distances belong to the closed 5m price-position producer, even when
+# a scoring profile uses a different default candle timeframe.
+PRICE_POSITION_TIMEFRAME = "5m"
+PRICE_POSITION_DISTANCE_KEYS = frozenset({
+    "ema5_distance_pct", "ema9_distance_pct", "ema21_distance_pct",
+    "ema50_distance_pct", "ema200_distance_pct", "vwap_distance_pct",
+    "bb_upper_distance_pct", "bb_middle_distance_pct", "bb_lower_distance_pct",
+})
+
+
 RECENT_HIGH_WINDOWS: Dict[str, int] = {
     "5m": 1,
     "15m": 3,

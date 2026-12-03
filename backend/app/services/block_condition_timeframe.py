@@ -144,6 +144,9 @@ async def prepare_block_candle_inputs(db, assets: list[dict], profile: dict, *, 
 
     from .profile_book_inputs import prepare_profile_book_inputs
     assets = await prepare_profile_book_inputs(db, assets, profile)
+    from .score_price_position import prepare_price_position_score_inputs
+    from .price_position import PRICE_POSITION_DISTANCE_KEYS
+    assets = await prepare_price_position_score_inputs(db, assets)
     requested_by_timeframe: dict[str, set[str]] = {}
     if profile.get("default_timeframe") == "4h":
         requested_by_timeframe["4h"] = set()
@@ -210,7 +213,8 @@ async def prepare_block_candle_inputs(db, assets: list[dict], profile: dict, *, 
                 if profile.get("default_timeframe") == timeframe:
                     indicators = dict(asset.get("indicators") or {})
                     for key in set(indicators) | set(asset["_indicators_by_tf"][timeframe]):
-                        if (key != "price" and not key.startswith(("recent_high_", "recent_low_", "price_change_"))
+                        if (key != "price" and key not in PRICE_POSITION_DISTANCE_KEYS
+                                and not key.startswith(("recent_high_", "recent_low_", "price_change_"))
                                 and key != "breakout_distance_pct" and timeframe_semantics(key) == "CANDLE_TIMEFRAME"):
                             value = asset["_indicators_by_tf"][timeframe].get(key)
                             indicators[key] = value
