@@ -142,7 +142,7 @@ async def test_on_demand_envelope_uses_exact_row_identity_without_losing_value(m
     assert result["indicators"]["ema200_distance_pct"] == payload["value"]
     metadata = result["_score_indicator_metadata"]["ema200_distance_pct"]
     assert metadata["identity_source"] == "exact_series_row"
-    assert metadata["computed_at"] == NOW
+    assert metadata["computed_at"] == NOW.isoformat()
     assert "unavailable_reason" not in metadata
     # An unscoped candidate cannot supply missing market identity itself.
     assert select_price_position(rows.candidates[0], now=NOW, market_type="spot")[0] is None

@@ -40,7 +40,8 @@ def select_price_position(candidate, *, now, market_type, row_market_type=None):
             or envelope.get("candle_closed") is not True):
         return None, {**metadata, "unavailable_reason": "SOURCE_IDENTITY_INVALID"}
     if "computed_at" not in envelope:
-        metadata["computed_at"] = candidate.get("computed_at")
+        row_computed_at = _utc(candidate.get("computed_at"))
+        metadata["computed_at"] = row_computed_at.isoformat() if row_computed_at else None
         metadata["identity_source"] = "exact_series_row"
     source_at = _utc(envelope.get("source_timestamp"))
     available_at = _utc(envelope.get("available_at") or envelope.get("computed_at")
