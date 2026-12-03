@@ -7,6 +7,27 @@
   },
   "required_features": [
     {
+      "id": "exhaustion-closed-window",
+      "description": "Select eligible closed candles before limiting the exhaustion history; an unsettled candle must not erase the prior valid window, while gaps, invalid identity and expiry remain unavailable.",
+      "files": [
+        {
+          "path": "backend/app/services/exhaustion_runtime.py",
+          "contains_all": [
+            "EXHAUSTION_CLOSED_WINDOW",
+            "AND is_closed IS TRUE AND ingested_at<=:evaluated_at"
+          ]
+        },
+        {
+          "path": "backend/tests/test_exhaustion_closed_window.py",
+          "contains_all": [
+            "EXHAUSTION_CLOSED_WINDOW_REGRESSION",
+            "test_last_closed_window_remains_valid_during_settlement",
+            "STALE_SOURCE"
+          ]
+        }
+      ]
+    },
+    {
       "id": "l3-configured-profile-refresh",
       "description": "Refresh frozen L3 evaluations at the saved scanner cadence on the serial scan queue; candle publication alone must not leave live-book predicates expired.",
       "files": [

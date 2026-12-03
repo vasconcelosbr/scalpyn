@@ -49,10 +49,13 @@ async def prepare_user_exhaustion(db, assets, config, user_id, *, evaluated_at=N
         sources=[c['source'] for c in cfg['components'] if c['enabled'] and c['source']['timeframe']==tf]
         if any(s['kind']=='candle_feature' for s in sources):
             limit=max([cfg['minimum_candles']]+[s['period']+(s['indicator']=='roc') for s in sources if s['kind']=='candle_feature'])
+            # EXHAUSTION_CLOSED_WINDOW: unsettled/current candles must not
+            # displace the last eligible closed candle before LIMIT.
             rows=(await db.execute(text('''SELECT symbols.symbol, c.* FROM unnest(CAST(:symbols AS text[])) symbols(symbol)
                 CROSS JOIN LATERAL (SELECT time,open,high,low,close,volume,exchange,is_closed,ingested_at,capture_contract_version
                 FROM ohlcv WHERE symbol=symbols.symbol AND market_type=:market_type AND timeframe=:tf AND time<=:cutoff
-                ORDER BY time DESC LIMIT :limit) c'''),dict(symbols=symbols,tf=tf,market_type=market_type,cutoff=now-timedelta(seconds=DURATIONS[tf]),limit=limit))).mappings().all()
+                AND is_closed IS TRUE AND ingested_at<=:evaluated_at
+                ORDER BY time DESC LIMIT :limit) c'''),dict(symbols=symbols,tf=tf,market_type=market_type,cutoff=now-timedelta(seconds=DURATIONS[tf]),evaluated_at=now,limit=limit))).mappings().all()
             for symbol in symbols:
                 series=sorted([dict(r) for r in rows if r['symbol']==symbol],key=lambda r:r['time'])
                 valid=series and all(r['is_closed'] and r['capture_contract_version'] and r['ingested_at'] and r['ingested_at']<=now and r['exchange']=='gate.io' for r in series)
