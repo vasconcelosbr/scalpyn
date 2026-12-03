@@ -1,5 +1,6 @@
 import type { IChartApi, ISeriesApi, ISeriesPrimitive, SeriesAttachedParameter, Time } from 'lightweight-charts';
 import type { Zone } from './types';
+import { candleTimeRange } from '../../lib/mtfVisibleRange';
 
 interface CanvasTarget {
   useMediaCoordinateSpace(callback: (scope: { context: CanvasRenderingContext2D; mediaSize: { width: number; height: number } }) => void): void;
@@ -24,13 +25,13 @@ export class ZonePrimitive implements ISeriesPrimitive<Time> {
       if (!this.chart || !this.series) return;
       target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
         const labels: number[] = [];
+        const visible = candleTimeRange(this.chart!.timeScale().getVisibleLogicalRange(), this.series!);
         for (const zone of this.zones) {
           const top = this.series!.priceToCoordinate(zone.high);
           const bottom = this.series!.priceToCoordinate(zone.low);
           if (top == null || bottom == null) continue;
           const position = zone.type === 'RISK' || zone.type === 'REWARD';
           const coordinate = this.chart!.timeScale().timeToCoordinate(zone.available_at as Time);
-          const visible = this.chart!.timeScale().getVisibleRange();
           // A not-yet-visible confirmation must never paint back to the start.
           if (!position && coordinate == null && (!visible || zone.available_at > Number(visible.from))) continue;
           const start = coordinate ?? (position ? mediaSize.width-60 : 0);

@@ -27,7 +27,7 @@ jobs:
       - working-directory: frontend
         run: node --import tsx --test lib/mtfStructure.test.ts lib/mtfEntryContext.test.ts lib/mtfProfileScore.test.ts lib/mtfRuleEditor.test.ts lib/mtfProgressiveFilters.test.ts lib/mtfEvaluation.test.ts
       - working-directory: frontend
-        run: node --import tsx --test lib/mtfLivePreview.test.ts lib/mtfTriggerReadiness.test.ts lib/mtfUi.test.ts
+        run: node --import tsx --test lib/mtfLivePreview.test.ts lib/mtfTriggerReadiness.test.ts lib/mtfUi.test.ts lib/mtfVisibleRange.test.ts
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 20

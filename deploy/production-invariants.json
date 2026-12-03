@@ -3955,6 +3955,44 @@
           ]
         }
       ]
+    },
+    {
+      "id": "mtf-safe-visible-range",
+      "description": "MTF chart tolerates transient empty/shared timelines using deferred logical range sampling and nullable candle lookup.",
+      "files": [
+        {
+          "path": "frontend/lib/mtfVisibleRange.ts",
+          "contains_all": [
+            "MTF_SAFE_VISIBLE_RANGE",
+            "subscribeVisibleLogicalRangeChange",
+            "unsubscribeVisibleLogicalRangeChange",
+            "requestAnimationFrame",
+            "dataByIndex"
+          ]
+        },
+        {
+          "path": "frontend/components/shadow-portfolio/TradeCandlestickChart.tsx",
+          "contains_all": [
+            "observeCandleRange(chart, price",
+            "stopObservingRange(); chart.remove()",
+            "initialCandleRange(frame.candles.length"
+          ]
+        },
+        {
+          "path": "frontend/components/mtf/ZonePrimitive.ts",
+          "contains_all": [
+            "candleTimeRange(this.chart!.timeScale().getVisibleLogicalRange()"
+          ]
+        },
+        {
+          "path": "frontend/lib/mtfVisibleRange.test.ts",
+          "contains_all": [
+            "visible range tolerates empty or replaced timelines",
+            "logical observer waits for all series updates",
+            "initial framing never sends invalid bounds"
+          ]
+        }
+      ]
     }
   ]
 }
