@@ -18,6 +18,7 @@ import {
 import type { ShadowTradeChartResponse } from "./types";
 import { chartTickMarkFormatter, chartTimeFormatter, formatTime } from "@/lib/datetime";
 import { ZonePrimitive } from '@/components/mtf/ZonePrimitive';
+import { initialCandleRange, observeCandleRange } from '@/lib/mtfVisibleRange';
 import { EntryBandPrimitive } from '@/components/mtf/EntryBandPrimitive';
 import { MTFTriggerReadiness } from '@/components/mtf/MTFTriggerReadiness';
 import { entryBandView, entryBandLabels, entryBandColors } from '@/lib/mtfEntryBand';
@@ -283,11 +284,10 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
     markersRef.current = createSeriesMarkers(price,[]);
     const currentLines=lines.current;
     chart.subscribeCrosshairMove(e => setHover(e.time ? Number(e.time) : null));
-    chart.timeScale().subscribeVisibleTimeRangeChange(range=>{
-      const next=range?{from:Number(range.from),to:Number(range.to)}:null;
+    const stopObservingRange = observeCandleRange(chart, price, next=>{
       setVisibleRange(old=>old?.from===next?.from && old?.to===next?.to?old:next);
     });
-    return () => { chart.remove(); chartRef.current=null; priceRef.current=null; currentLines.clear(); volumeRef.current=null; layoutKey.current=''; context.current=''; };
+    return () => { stopObservingRange(); chart.remove(); chartRef.current=null; priceRef.current=null; currentLines.clear(); volumeRef.current=null; layoutKey.current=''; context.current=''; };
   }, []);
 
   useEffect(() => {
@@ -375,7 +375,7 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
       if (title==='ENTRADA TEÓRICA' && band?.state==='CONFIRMED') continue;
       priceLines.current.push(price.createPriceLine({price:value,color,lineWidth:1,lineStyle:2,axisLabelVisible:true,title}));
     }
-    if (!sameContext) {const end=frame.candles.length-1;chart.timeScale().setVisibleLogicalRange({from:Math.max(0,end-config.visible_candles[timeframe]+1),to:end});setHover(null);}
+    if (!sameContext) {const initial=initialCandleRange(frame.candles.length,config.visible_candles[timeframe]);if(initial) chart.timeScale().setVisibleLogicalRange(initial);setHover(null);}
     else if(range) chart.timeScale().setVisibleLogicalRange(range);
     context.current=`${data.symbol}:${timeframe}`;
   }, [data,timeframe,preferences,config,frame,enabled,collapsed,formatPrice,clipping,showTarget,target,targetTitle,bandClock,analysisCurrent,fitBand]);
