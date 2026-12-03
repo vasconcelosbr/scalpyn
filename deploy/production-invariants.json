@@ -7,6 +7,28 @@
   },
   "required_features": [
     {
+      "id": "mtf-publication-profile-scan",
+      "description": "Committed MTF candle publication dispatches a bounded follow-up scan on the existing serial queue without changing saved rules or freshness limits.",
+      "files": [
+        {
+          "path": "backend/app/tasks/compute_mtf_indicators.py",
+          "contains_all": [
+            "MTF_PUBLICATION_SCAN",
+            "dedup_key=f\"pipeline_scan:mtf:{timeframe}\"",
+            "\"scan_task_id\": scan_task_id"
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_publication_scan.py",
+          "contains_all": [
+            "MTF_PUBLICATION_SCAN_REGRESSION",
+            "test_scan_follows_commit_and_only_successful_publication",
+            "enqueue.assert_not_called()"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mtf-closed-candle-clock-adx-identity",
       "description": "MTF freshness starts at candle close, preserves open-time provenance, and keeps ADX calculation identity compatible with saved profiles without extending TTL.",
       "files": [

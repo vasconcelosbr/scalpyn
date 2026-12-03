@@ -324,10 +324,26 @@ async def compute_timeframe(timeframe: str) -> dict[str, Any]:
                     exc,
                 )
         await db.commit()
+    # MTF_PUBLICATION_SCAN: evaluate the committed candle while its saved
+    # freshness window is still open, instead of waiting for the M5 safety net.
+    # A scan already running can have read before this commit. Keep one bounded
+    # follow-up per timeframe on the existing serial scan queue, rather than
+    # dropping this publication behind the M5 scan's dedup lock.
+    scan_task_id = None
+    if computed:
+        from . import task_dispatch
+
+        scan_task_name = "app.tasks.pipeline_scan.scan"
+        scan_task_id = task_dispatch.enqueue(
+            scan_task_name,
+            dedup_key=f"pipeline_scan:mtf:{timeframe}",
+            ttl_seconds=celery_app.conf.task_annotations[scan_task_name]["time_limit"],
+        )
     result = {
         "timeframe": timeframe,
         "computed": computed,
         "skipped": skipped,
+        "scan_task_id": scan_task_id,
         "producer_version": _PRODUCER_VERSION,
         "config_hash": config_identity["config_hash"],
         "required_warmup_candles": required_warmup,
