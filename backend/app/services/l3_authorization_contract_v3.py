@@ -503,7 +503,9 @@ def _derived_candle_candidates(registry: list[dict]) -> list[dict]:
     return [c for c in results if not any(observation(c) == observation(r) for r in registry)]
 
 
-_READ_TIME_FIELDS = frozenset({"age_seconds", "stale"})
+# L3_REREAD_SOURCE_AGE: both age clocks change when the same stored row is read
+# again. Source timestamps and every producer/value field remain in the row key.
+_READ_TIME_FIELDS = frozenset({"age_seconds", "source_age_seconds", "stale"})
 
 
 def build_feature_registry(asset: dict, *, evaluated_at: datetime) -> list[dict]:
