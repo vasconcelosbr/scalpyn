@@ -19,6 +19,16 @@ test('old scores and differing totals are never silently reconstructed',()=>{
  const different=renderToStaticMarkup(createElement(FrozenScoreBreakdown,{score:70,evidence:{...evidence,status:'TOTAL_DIFFERS'}}));
  assert.match(different,/difere do score exibido/);
 });
+test('frozen operands explain their own timeframe and missing source',()=>{
+ const captured=structuredClone(evidence);
+ captured.calculation!.rules[0].operands.rsi!.extras={timeframe:'5m',source_timestamp:'2026-11-30T17:55:00Z'};
+ captured.calculation!.rules[1].operands.price={value:null,extras:{timeframe:'5m',unavailable_reason:'SOURCE_STALE'}};
+ const html=renderToStaticMarkup(createElement(FrozenScoreBreakdown,{score:55.2,evidence:captured}));
+ assert.match(html,/Timeframe da fonte: 5m/);
+ assert.match(html,/Horário da fonte:/);
+ assert.match(html,/Dados da fonte vencidos/);
+ assert.match(html,/Dado indisponível/);
+});
 for(const status of ['approved','rejected','awaiting_data'] as const)test(`${status} shows the same captured breakdown`,()=>{
  const item:WatchlistDecisionItem={symbol:'ALGO_USDT',status,profile_id:'p',alpha_score:55.2,score_breakdown:evidence,failed_indicators:[],conditions:[],current_values:{},expected_values:{},details:{filters:[],indicators:[],conditions:[],current_values:{},expected_values:{},evaluation_trace:[]}};
  const html=renderToStaticMarkup(createElement(WatchlistDecisionTable,{items:[item],loading:false,expandedRow:watchlistDecisionRowKey(item),onExpandedRowChange:()=>{}}));
