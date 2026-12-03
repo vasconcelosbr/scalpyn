@@ -283,6 +283,7 @@ TASK_ROUTES = {
     # single-handedly starving the ~20 other, much lighter structural tasks
     # queued behind it under concurrency=1. See QUEUE_STRUCTURAL_SCAN.
     "app.tasks.pipeline_scan.scan":                      {"queue": QUEUE_STRUCTURAL_SCAN},
+    "app.tasks.pipeline_scan.refresh_due":               {"queue": QUEUE_STRUCTURAL_SCAN},
     "app.tasks.auto_discover_assets.discover":           {"queue": QUEUE_STRUCTURAL},
     # radar_auto_discover.sync: 60s cadence (2026-09-23, up from 10min to
     # match the minute-signals endpoint), 90/h rate-limited. Moved off
@@ -561,6 +562,7 @@ TASK_ANNOTATIONS = {
     # pipeline_scan.scan: structural cadence (5-min safety-net scan,
     # but heavier than the 5m TA chain — uses structural cost guards).
     "app.tasks.pipeline_scan.scan":                      {**_STRUCTURAL_GUARDS, **_NO_REQUEUE_ON_WORKER_LOSS},
+    "app.tasks.pipeline_scan.refresh_due":               {**_STRUCTURAL_GUARDS, **_NO_REQUEUE_ON_WORKER_LOSS},
     "app.tasks.auto_discover_assets.discover":           {**_STRUCTURAL_GUARDS, "rate_limit": "90/h"},
     "app.tasks.radar_auto_discover.sync":                {**_STRUCTURAL_GUARDS, "rate_limit": "90/h"},
     "app.tasks.fetch_market_caps.fetch_market_caps":     {**_STRUCTURAL_GUARDS, "rate_limit": "4/h"},
@@ -964,6 +966,13 @@ celery_app.conf.beat_schedule = {
     "collect_5m_data_every_5min": {
         "task": "app.tasks.collect_market_data.collect_5m",
         "schedule": 300.0,
+    },
+    # Infrastructure heartbeat only: saved scanner.scan_interval_seconds
+    # decides whether work is due. Shared serial queue; expired ticks drop.
+    "pipeline_profile_refresh": {
+        "task": "app.tasks.pipeline_scan.refresh_due",
+        "schedule": 30.0,
+        "options": {"expires": 30.0},
     },
     # Pipeline scan safety-net every 5 minutes
     "pipeline_scan": {

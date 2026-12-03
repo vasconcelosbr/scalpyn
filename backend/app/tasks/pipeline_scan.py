@@ -6151,3 +6151,58 @@ def scan(self):
     except Exception as exc:
         logger.exception("[PipelineScan] Fatal error: %s", exc)
         raise
+
+
+def _profile_refresh_due(rows, *, now):
+    """Use the saved account cadence, never a synthesized trading-policy default."""
+    import math
+
+    for row in rows:
+        scanner = (row.config_json or {}).get("scanner") or {}
+        interval = scanner.get("scan_interval_seconds")
+        if isinstance(interval, bool) or not isinstance(interval, (int, float)):
+            continue
+        if not math.isfinite(interval) or interval <= 0:
+            continue
+        last = row.last_scanned_at
+        if last is None or (now - last).total_seconds() >= interval:
+            return True
+    return False
+
+
+async def _refresh_due_profiles():
+    # L3_CONFIGURED_REFRESH: closed-candle publication is not frequent enough
+    # to keep the live book predicates current. Poll the saved scanner cadence
+    # on the SAME serial queue, reusing the complete canonical scan and gates.
+    # Do not turn a read-only UI request into an evaluator, or extend book TTLs.
+    from ..database import CeleryAsyncSessionLocal
+    from ..models.config_profile import ConfigProfile
+    from ..models.pipeline_watchlist import PipelineWatchlist
+    from ..models.profile import Profile
+    from sqlalchemy import select
+
+    async with CeleryAsyncSessionLocal() as db:
+        rows = (await db.execute(
+            select(PipelineWatchlist.last_scanned_at, ConfigProfile.config_json)
+            .join(Profile, Profile.id == PipelineWatchlist.profile_id)
+            .join(ConfigProfile, ConfigProfile.user_id == PipelineWatchlist.user_id)
+            .where(
+                PipelineWatchlist.level == "L3",
+                PipelineWatchlist.market_mode == "spot",
+                PipelineWatchlist.auto_refresh.is_(True),
+                Profile.is_active.is_(True),
+                Profile.user_id == PipelineWatchlist.user_id,
+                ConfigProfile.config_type == "spot_engine",
+                ConfigProfile.is_active.is_(True),
+                ConfigProfile.pool_id.is_(None),
+            )
+        )).all()
+    if not _profile_refresh_due(rows, now=datetime.now(timezone.utc)):
+        return {"refresh_due": False}
+    return {"refresh_due": True, **await _run_pipeline_scan()}
+
+
+@celery_app.task(name="app.tasks.pipeline_scan.refresh_due", bind=True, max_retries=0)
+def refresh_due(self):
+    """Bounded heartbeat; the DB configuration decides whether a scan is due."""
+    return _run_async(_refresh_due_profiles())
