@@ -30,3 +30,22 @@ test('existing target settings and conflicting indicator IDs are preserved',()=>
  assert.equal(added.frame_atr?.['15m'],'atr_15m_stage');
  assert.equal(added.indicators?.atr_15m.timeframe,'1h');
 });
+test('asset veto selectors provision independent periods and preserve structure and BTC',()=>{
+ const initial={...base,btc_trend_timeframe:'1h' as const};
+ const down=withConfigValue(initial,'asset_downtrend_timeframe','15m');
+ const next=withConfigValue(down,'asset_range_timeframe','1d');
+ assert.equal(next.asset_downtrend_timeframe,'15m');
+ assert.equal(next.asset_range_timeframe,'1d');
+ assert.equal(next.btc_trend_timeframe,'1h');
+ assert.deepEqual(next.timeframes,base.timeframes);
+ assert.deepEqual(next.rules,base.rules);
+ for(const tf of ['15m','1d'] as const){
+  assert.equal(next.candle_limits[tf],base.candle_limits['4h']);
+  assert.equal(next.indicators?.[next.frame_atr![tf]!].timeframe,tf);
+  assert.equal(next.presentation?.visible_candles[tf],80);
+ }
+ const reset=withConfigValue(next,'asset_downtrend_timeframe',null);
+ assert.equal(reset.asset_downtrend_timeframe,null);
+ assert.equal(reset.asset_range_timeframe,'1d');
+ assert.equal(initial.asset_downtrend_timeframe,undefined);
+});

@@ -207,6 +207,8 @@ class MTFChartConfig(BaseModel):
     pump_flow: MTFPumpFlowConfig | None = None
     veto_filters: MTFVetoFilters = Field(default_factory=MTFVetoFilters)
     btc_trend_timeframe: Timeframe = "4h"
+    asset_downtrend_timeframe: Timeframe | None = None
+    asset_range_timeframe: Timeframe | None = None
     timeframes: StageTimeframes | None = None
     indicators: dict[str, IndicatorInstance] | None = None
     frame_atr: dict[Timeframe, str] | None = None
@@ -265,6 +267,10 @@ class MTFChartConfig(BaseModel):
 
     @model_validator(mode="after")
     def complete(self):
+        for key in ('asset_downtrend', 'asset_range'):
+            selected = getattr(self, key + '_timeframe')
+            if selected is not None and selected not in self.candle_limits:
+                raise ValueError('ASSET_VETO_TIMEFRAME_NOT_CONFIGURED:' + selected)
         if self.schema_version != "mtf_chart_v3" and self.btc_trend_timeframe not in ("4h","1h"):
             raise ValueError("LEGACY_BTC_TIMEFRAME_UNSUPPORTED")
         if self.schema_version != "mtf_chart_v3" and set(self.candle_limits) != {"4h", "1h", "5m"}:
@@ -292,6 +298,7 @@ class MTFChartConfig(BaseModel):
                 raise ValueError('COMPLETE_MTF_CONTRACT_REQUIRED')
             if self.atr_period is not None: raise ValueError('V3_ATR_PERIOD_IS_DEFINED_BY_FRAME_ATR_INDICATORS')
             needed = set(self.timeframes.model_dump().values()) | {self.btc_trend_timeframe, '4h', '1h', '5m'}
+            needed |= {self.asset_veto_timeframe(key) for key in ('asset_downtrend', 'asset_range')}
             needed |= {i.timeframe for i in self.indicators.values() if i.enabled}
             if not needed <= set(self.candle_limits): raise ValueError('CANDLE_LIMIT_REQUIRED_FOR_CONFIGURED_TIMEFRAME')
             if self.presentation and not needed <= set(self.presentation.visible_candles): raise ValueError('VISIBLE_CANDLES_REQUIRED_FOR_CONFIGURED_TIMEFRAME')
@@ -342,8 +349,20 @@ class MTFChartConfig(BaseModel):
     def active_timeframes(self):
         return list(self.candle_limits) if self.schema_version == 'mtf_chart_v3' else ['4h','1h','5m']
 
+    def asset_veto_timeframe(self, key):
+        # MTF_ASSET_VETO_TIMEFRAMES: unset retains the configured structure role.
+        return getattr(self, key + '_timeframe') or self.stage('structure')
+
+    def decision_timeframes(self):
+        return list(dict.fromkeys([self.stage(k) for k in ('structure', 'zone', 'trigger')] +
+            [self.asset_veto_timeframe(k) for k in ('asset_downtrend', 'asset_range')
+             if getattr(self.veto_filters, k)]))
+
     def engine_dump(self):
         data = self.model_dump(exclude={'presentation', 'pump_flow', 'live_processing'})
+        for key in ('asset_downtrend_timeframe', 'asset_range_timeframe'):
+            if data[key] is None:
+                data.pop(key)
         # Default/off must retain every existing observation identity.
         if not self.progressive_filters or not self.progressive_filters.enabled:
             data.pop('progressive_filters', None)

@@ -122,6 +122,8 @@ export interface MTFConfig {
   rules?: {armed:RuleGroup;trigger:RuleGroup;vetoes:(RuleCondition|RuleGroup)[];scoring:{id:string;points:number;when:RuleGroup}[]} | null;
   btc_trend_timeframe?: Timeframe;
   schema_version: string; enabled: boolean; calibrated: false; default_watchlist: string; monitored_watchlists: string[];
+  asset_downtrend_timeframe?: Timeframe | null;
+  asset_range_timeframe?: Timeframe | null;
   poll_seconds: number; history_page_size: number; candle_limits: Record<Timeframe, number>; stale_tf_multiplier: number;
   presentation?: Presentation;
   [key: string]: unknown;

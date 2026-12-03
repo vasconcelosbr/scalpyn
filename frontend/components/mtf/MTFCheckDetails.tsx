@@ -24,6 +24,7 @@ export const checkSummary = (row: TriggerCheck) => row.explanation?.description 
 const parameterNames: Record<string,string> = {
   pivot_left:'Candles à esquerda do pivô',pivot_right:'Candles à direita para confirmar o pivô',
   candle_limit:'Limite de candles solicitado',btc_trend_timeframe:'Período do Bitcoin',
+  asset_downtrend_timeframe:'Período do veto de baixa do ativo',asset_range_timeframe:'Período do veto de lateralidade do ativo',effective_timeframe:'Período utilizado',
   period:'Período',periods:'Períodos',fast:'Período rápido',slow:'Período lento',signal:'Período do sinal',
   lookback:'Janela de referência',deviation:'Desvios',k:'Período K',d:'Período D',smooth:'Suavização',
   af_start:'Aceleração inicial',af_increment:'Incremento da aceleração',af_max:'Aceleração máxima',

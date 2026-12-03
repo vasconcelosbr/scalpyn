@@ -219,7 +219,7 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
     if closed_5m:
         result["candle_closed_5m"] = iso(closed_5m[-1]["time"])
         result["candle_close_at_utc"] = iso(closed_5m[-1]["time"] + TF_SECONDS[trigger_tf])
-    for tf in dict.fromkeys((structure_tf, zone_tf, trigger_tf)):
+    for tf in cfg.decision_timeframes():
         frame = frames.get(tf, {})
         candles = frame.get("candles", [])
         if not candles or not frame.get("atr"):
@@ -244,6 +244,11 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
     result["candle_closed_5m"] = iso(c["time"])
     result["candle_close_at_utc"] = iso(c["time"] + TF_SECONDS[trigger_tf])
     direction = trend(f4["pivots"])
+    result['asset_veto_trends'] = {
+        key: {'timeframe': cfg.asset_veto_timeframe(key),
+              'trend': trend(frames[cfg.asset_veto_timeframe(key)]['pivots'])
+              if frames.get(cfg.asset_veto_timeframe(key), {}).get('candles') else None}
+        for key in ('asset_downtrend', 'asset_range')}
     last4 = [p["pattern"] for p in f4["patterns"] if p["time"] == f4["candles"][-1]["time"]]
     force = any(p in cfg.force_patterns for p in last4)
     result["context_4h"] = {"trend": direction, "last_pivots": [p["label"] for p in f4["pivots"][-4:]],
@@ -269,9 +274,9 @@ def evaluate(symbol: str, frames: dict, cfg: MTFChartConfig, as_of: int, spread_
     ratio = c["volume"] / average if average else None
     if trigger:
         result["trigger_5m"] = {**trigger, "type": "CONTINUATION" if trigger["pattern"] == "MARUBOZU_BULL" else "REVERSAL", "volume_ratio": ratio}
-    if direction == "DOWN" and cfg.veto_filters.asset_downtrend:
+    if result['asset_veto_trends']['asset_downtrend']['trend'] == "DOWN" and cfg.veto_filters.asset_downtrend:
         vetoes.append("SPOT_NOT_BUYING")
-    elif direction == "RANGE" and cfg.veto_filters.asset_range:
+    if result['asset_veto_trends']['asset_range']['trend'] == "RANGE" and cfg.veto_filters.asset_range:
         vetoes.append("TREND_RANGE")
     if spread_pct is None:
         vetoes.append("SPREAD_UNAVAILABLE")

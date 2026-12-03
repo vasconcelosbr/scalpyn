@@ -200,6 +200,9 @@ def explain_diagnostics(result, frames, cfg, cutoff, *, preview=False):
             detail["window"] = window(frames.get(tf, {}), tf, cutoff, preview=preview)
         if key in ("asset_downtrend", "asset_range", "score:trend"):
             detail["method"] = PIVOT_METHOD
+        if key in ('asset_downtrend', 'asset_range'):
+            detail['parameters'].update(parameters(cfg, (key + '_timeframe', 'veto_filters.' + key)))
+            detail['parameters']['effective_timeframe'] = cfg.asset_veto_timeframe(key)
         row["label"] = TITLES.get(key, row["label"])
         row["explanation"] = detail
         if key == 'profile_score':

@@ -4014,6 +4014,44 @@
           ]
         }
       ]
+    },
+    {
+      "id": "mtf-independent-asset-veto-timeframes",
+      "description": "Asset downtrend and range vetoes select independent closed-candle timeframes, retaining the structure role and historical identities by default.",
+      "files": [
+        {
+          "path": "backend/app/schemas/mtf_chart.py",
+          "contains_all": [
+            "MTF_ASSET_VETO_TIMEFRAMES",
+            "asset_downtrend_timeframe",
+            "asset_range_timeframe",
+            "def decision_timeframes"
+          ]
+        },
+        {
+          "path": "backend/app/services/mtf_chart_engine.py",
+          "contains_all": [
+            "result['asset_veto_trends']",
+            "cfg.decision_timeframes()"
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_asset_veto_timeframes.py",
+          "contains_all": [
+            "test_asset_veto_timeframes_are_independent_from_structure_and_each_other",
+            "test_default_identity_and_frozen_config_remain_compatible",
+            "test_selected_veto_requires_valid_data_only_when_enabled"
+          ]
+        },
+        {
+          "path": "frontend/components/mtf/MTFSettingsDialog.tsx",
+          "contains_all": [
+            "Timeframe do veto de baixa do ativo",
+            "Timeframe do veto de lateralidade do ativo",
+            "Seguir timeframe da estrutura"
+          ]
+        }
+      ]
     }
   ]
 }
