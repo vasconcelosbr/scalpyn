@@ -3670,7 +3670,17 @@
           "contains_all": [
             "applyLivePreview",
             "retainLivePreview",
+            "MTF_PREVIEW_CANDLE_BOOTSTRAP",
+            "matchesTriggerCandle",
             "event.preview.confirmation !== 'CLOSE_ONLY'"
+          ]
+        },
+        {
+          "path": "frontend/lib/mtfLivePreview.test.ts",
+          "contains_all": [
+            "first live event initializes progressive REST without a preview",
+            "REST without a preview retains fresh live data and new official analysis",
+            "rollover expiry disconnect and context changes invalidate retained preview"
           ]
         }
       ]
