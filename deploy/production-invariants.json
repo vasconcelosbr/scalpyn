@@ -7,6 +7,37 @@
   },
   "required_features": [
     {
+      "id": "l3-configured-profile-refresh",
+      "description": "Refresh frozen L3 evaluations at the saved scanner cadence on the serial scan queue; candle publication alone must not leave live-book predicates expired.",
+      "files": [
+        {
+          "path": "backend/app/tasks/pipeline_scan.py",
+          "contains_all": [
+            "L3_CONFIGURED_REFRESH",
+            "async def _refresh_due_profiles()",
+            "scanner.get(\"scan_interval_seconds\")",
+            "**await _run_pipeline_scan()"
+          ]
+        },
+        {
+          "path": "backend/app/tasks/celery_app.py",
+          "contains_all": [
+            "\"pipeline_profile_refresh\"",
+            "\"app.tasks.pipeline_scan.refresh_due\":               {\"queue\": QUEUE_STRUCTURAL_SCAN}"
+          ]
+        },
+        {
+          "path": "backend/tests/test_l3_configured_refresh.py",
+          "contains_all": [
+            "L3_CONFIGURED_REFRESH_REGRESSION",
+            "test_saved_cadence_and_exact_due_boundary",
+            "test_due_refresh_reuses_complete_scan_after_closing_read_session",
+            "test_heartbeat_is_serial_bounded_and_keeps_safety_net"
+          ]
+        }
+      ]
+    },
+    {
       "id": "l3-reread-source-age-dedup",
       "description": "A second read of the same governed row cannot create ambiguous provenance merely because source age changed; real producer and value conflicts remain fail-closed.",
       "files": [
