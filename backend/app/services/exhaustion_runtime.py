@@ -50,11 +50,14 @@ async def prepare_user_exhaustion(db, assets, config, user_id, *, evaluated_at=N
         if any(s['kind']=='candle_feature' for s in sources):
             limit=max([cfg['minimum_candles']]+[s['period']+(s['indicator']=='roc') for s in sources if s['kind']=='candle_feature'])
             # EXHAUSTION_CLOSED_WINDOW: unsettled/current candles must not
-            # displace the last eligible closed candle before LIMIT.
+            # displace the last eligible closed candle before LIMIT. Research
+            # inserts default-closed rows before canonical provenance arrives;
+            # EXHAUSTION_CANONICAL_WINDOW: those are not eligible observations.
             rows=(await db.execute(text('''SELECT symbols.symbol, c.* FROM unnest(CAST(:symbols AS text[])) symbols(symbol)
                 CROSS JOIN LATERAL (SELECT time,open,high,low,close,volume,exchange,is_closed,ingested_at,capture_contract_version
                 FROM ohlcv WHERE symbol=symbols.symbol AND market_type=:market_type AND timeframe=:tf AND time<=:cutoff
                 AND is_closed IS TRUE AND ingested_at<=:evaluated_at
+                AND exchange='gate.io' AND NULLIF(capture_contract_version, '') IS NOT NULL
                 ORDER BY time DESC LIMIT :limit) c'''),dict(symbols=symbols,tf=tf,market_type=market_type,cutoff=now-timedelta(seconds=DURATIONS[tf]),evaluated_at=now,limit=limit))).mappings().all()
             for symbol in symbols:
                 series=sorted([dict(r) for r in rows if r['symbol']==symbol],key=lambda r:r['time'])

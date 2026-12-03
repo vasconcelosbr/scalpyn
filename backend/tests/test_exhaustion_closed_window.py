@@ -33,9 +33,13 @@ class CandleDB:
             if i == 60:
                 if problem == 'unsettled': row[10] = False
                 if problem == 'future_ingestion': row[11] = (CLOSE+timedelta(seconds=300)).isoformat()
-                if problem == 'bad_identity': row[12] = None
+                if problem == 'pending_provenance': row[12] = None
+            if problem == 'bad_identity' and i == 50: row[12] = None
             if problem == 'gap' and i == 50: continue
             self.conn.execute('INSERT INTO ohlcv VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', row)
+            if problem == 'foreign_duplicate' and i == 60:
+                row[9] = 'other-exchange'
+                self.conn.execute('INSERT INTO ohlcv VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', row)
 
     async def execute(self, statement, params):
         query = re.search(r'CROSS JOIN LATERAL \((SELECT.*?)\) c', str(statement), re.S).group(1)
@@ -55,7 +59,7 @@ class CandleDB:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('problem', ['unsettled', 'future_ingestion', 'none', 'gap', 'bad_identity'])
+@pytest.mark.parametrize('problem', ['unsettled', 'future_ingestion', 'pending_provenance', 'foreign_duplicate', 'none', 'gap', 'bad_identity'])
 async def test_last_closed_window_remains_valid_during_settlement(problem):
     db = CandleDB(problem)
     cfg = default_exhaustion(); cfg['timeframe'] = '15m'
@@ -64,12 +68,12 @@ async def test_last_closed_window_remains_valid_during_settlement(problem):
     result = (await prepare_user_exhaustion(db, [{'symbol':'TEST_USDT'}], cfg, 'alice',
         evaluated_at=CLOSE+timedelta(seconds=180)))[0]['_entry_exhaustion']
     assert (result['status'] == 'VALID') is (problem not in ['gap', 'bad_identity'])
-    if problem in ['unsettled','future_ingestion']:
+    if problem in ['unsettled','future_ingestion','pending_provenance']:
         assert result['components'][0]['operand']['source_timestamp'] == (CLOSE-timedelta(minutes=15)).isoformat()
         expired = (await prepare_user_exhaustion(db, [{'symbol':'TEST_USDT'}], cfg, 'alice',
             evaluated_at=CLOSE+timedelta(seconds=301)))[0]['_entry_exhaustion']
         # The unconfirmed candle cannot keep the previous closed sample alive.
-        if problem == 'unsettled':
+        if problem in ['unsettled','pending_provenance']:
             assert expired['score'] is None
             assert any('STALE_SOURCE' in reason for reason in expired['reason_codes'])
         else:
