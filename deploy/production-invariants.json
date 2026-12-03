@@ -7,9 +7,34 @@
   },
   "required_features": [
     {
+      "id": "exhaustion-closed-window",
+      "description": "Select eligible closed candles before limiting the exhaustion history; an unsettled candle must not erase the prior valid window, while gaps, invalid identity and expiry remain unavailable.",
+      "files": [
+        {
+          "path": "backend/app/services/exhaustion_runtime.py",
+          "contains_all": [
+            "EXHAUSTION_CLOSED_WINDOW",
+            "AND is_closed IS TRUE AND ingested_at<=:evaluated_at"
+          ]
+        },
+        {
+          "path": "backend/tests/test_exhaustion_closed_window.py",
+          "contains_all": [
+            "EXHAUSTION_CLOSED_WINDOW_REGRESSION",
+            "test_last_closed_window_remains_valid_during_settlement",
+            "STALE_SOURCE"
+          ]
+        }
+      ]
+    },
+    {
       "id": "l3-configured-profile-refresh",
       "description": "Refresh frozen L3 evaluations at the saved scanner cadence on the serial scan queue; candle publication alone must not leave live-book predicates expired.",
       "files": [
+        {
+          "path": "backend/scripts/run_observation_beat.py",
+          "contains_all": ["'pipeline_profile_refresh'", "RECOVERY_M5_SHADOW_ENABLED", "RECOVERY_OBSERVATION_ONLY"]
+        },
         {
           "path": "backend/app/tasks/pipeline_scan.py",
           "contains_all": [
@@ -32,7 +57,8 @@
             "L3_CONFIGURED_REFRESH_REGRESSION",
             "test_saved_cadence_and_exact_due_boundary",
             "test_due_refresh_reuses_complete_scan_after_closing_read_session",
-            "test_heartbeat_is_serial_bounded_and_keeps_safety_net"
+            "test_heartbeat_is_serial_bounded_and_keeps_safety_net",
+            "test_recovery_heartbeat_requires_existing_shadow_opt_in"
           ]
         }
       ]

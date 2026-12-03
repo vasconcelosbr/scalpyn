@@ -73,3 +73,14 @@ def test_heartbeat_is_serial_bounded_and_keeps_safety_net():
     assert heartbeat['options']['expires'] <= heartbeat['schedule']
     assert celery_app.conf.task_annotations[task]['time_limit'] > 0
     assert celery_app.conf.beat_schedule['pipeline_scan']['task'] == 'app.tasks.pipeline_scan.scan'
+
+
+def test_recovery_heartbeat_requires_existing_shadow_opt_in():
+    from scripts.run_observation_beat import observation_schedule
+    assert 'pipeline_profile_refresh' not in observation_schedule(celery_app.conf.beat_schedule, {})
+    with pytest.raises(RuntimeError, match='RECOVERY_OBSERVATION_ONLY'):
+        observation_schedule(celery_app.conf.beat_schedule, {'RECOVERY_M5_SHADOW_ENABLED': '1'})
+    selected = observation_schedule(celery_app.conf.beat_schedule,
+        {'RECOVERY_M5_SHADOW_ENABLED': '1', 'RECOVERY_OBSERVATION_ONLY': '1'})
+    assert selected['pipeline_profile_refresh']['task'] == 'app.tasks.pipeline_scan.refresh_due'
+    assert not {'execute_buy_cycle', 'evaluate_signals', 'retrain'} & selected.keys()
