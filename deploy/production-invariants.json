@@ -7,6 +7,30 @@
   },
   "required_features": [
     {
+      "id": "mtf-closed-candle-clock-adx-identity",
+      "description": "MTF freshness starts at candle close, preserves open-time provenance, and keeps ADX calculation identity compatible with saved profiles without extending TTL.",
+      "files": [
+        {
+          "path": "backend/app/tasks/compute_mtf_indicators.py",
+          "contains_all": [
+            "MTF_CLOSED_SOURCE_CLOCK",
+            "\"source_timestamp_semantics\": \"CANDLE_CLOSE_TIME\"",
+            "\"source_open_timestamp\": source_timestamp.isoformat()",
+            "\"rsi\", \"adx\", \"di_trend\", \"rvol_strict\""
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_closed_source_clock.py",
+          "contains_all": [
+            "MTF_CLOSED_CLOCK_REGRESSION",
+            "test_closed_mtf_publication_resolves_saved_identity_and_ttl",
+            "FEATURE_TTL_EXPIRED",
+            "PERIOD_MISMATCH"
+          ]
+        }
+      ]
+    },
+    {
       "id": "profile-di-trend-period-identity",
       "description": "DI trend keeps ADX period and candle timeframe through UI save; missing period is rejected, boolean blocking semantics unchanged.",
       "files": [

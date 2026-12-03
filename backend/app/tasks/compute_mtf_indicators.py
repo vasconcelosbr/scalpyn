@@ -146,6 +146,10 @@ def _governed_envelopes(
 ) -> dict[str, Any]:
     from ..services.indicator_calculation_identity import calculation_identities
     block_identities = calculation_identities(config, results)
+    # MTF_CLOSED_SOURCE_CLOCK: Gate identifies candles by their opening time.
+    # Freshness describes the completed interval, as in the canonical M5/H4
+    # producers. Never use publication time to make an old candle fresh.
+    closed_at = source_timestamp + timedelta(seconds=_TIMEFRAME_SECONDS.get(timeframe, 0))
     wrapped = envelop_results(results)
     for key, envelope in wrapped.items():
         if not isinstance(envelope, dict):
@@ -158,9 +162,11 @@ def _governed_envelopes(
             "provider_policy_id": "spot_gate_closed_ohlcv_v1",
             "candle_policy": "CLOSED_ONLY",
             "candle_closed": True,
-            "source_timestamp": source_timestamp.isoformat(),
-            "source_timestamp_semantics": "CANDLE_OPEN_TIME",
-            "candle_close_time": (source_timestamp + timedelta(seconds=_TIMEFRAME_SECONDS.get(timeframe, 0))).isoformat(),
+            "source_open_timestamp": source_timestamp.isoformat(),
+            "candle_open_time": source_timestamp.isoformat(),
+            "source_timestamp": closed_at.isoformat(),
+            "source_timestamp_semantics": "CANDLE_CLOSE_TIME",
+            "candle_close_time": closed_at.isoformat(),
             "computed_at": computed_at.isoformat(),
             "available_at": computed_at.isoformat(),
             "producer_version": _PRODUCER_VERSION,
@@ -174,7 +180,7 @@ def _governed_envelopes(
         # the other producers. Family configuration (enabled/periods/etc.)
         # is not a formula parameter; RVOL uses lookback, not family.period.
         if key in {"adx_slope_3", "higher_highs_5", "bb_upper_distance_pct", "macd_hist_slope_3", "rsi_6",
-                   "rsi", "di_trend", "rvol_strict"}:
+                   "rsi", "adx", "di_trend", "rvol_strict"}:
             identity = block_identities.get(key) or {}
             envelope["period"] = identity.get("period")
             envelope["parameters"] = identity.get("parameters", {})
