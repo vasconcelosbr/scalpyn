@@ -11,6 +11,10 @@
       "description": "Refresh frozen L3 evaluations at the saved scanner cadence on the serial scan queue; candle publication alone must not leave live-book predicates expired.",
       "files": [
         {
+          "path": "backend/scripts/run_observation_beat.py",
+          "contains_all": ["'pipeline_profile_refresh'", "RECOVERY_M5_SHADOW_ENABLED", "RECOVERY_OBSERVATION_ONLY"]
+        },
+        {
           "path": "backend/app/tasks/pipeline_scan.py",
           "contains_all": [
             "L3_CONFIGURED_REFRESH",
@@ -32,7 +36,8 @@
             "L3_CONFIGURED_REFRESH_REGRESSION",
             "test_saved_cadence_and_exact_due_boundary",
             "test_due_refresh_reuses_complete_scan_after_closing_read_session",
-            "test_heartbeat_is_serial_bounded_and_keeps_safety_net"
+            "test_heartbeat_is_serial_bounded_and_keeps_safety_net",
+            "test_recovery_heartbeat_requires_existing_shadow_opt_in"
           ]
         }
       ]
