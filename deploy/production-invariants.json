@@ -14,7 +14,9 @@
           "path": "backend/app/services/exhaustion_runtime.py",
           "contains_all": [
             "EXHAUSTION_CLOSED_WINDOW",
-            "AND is_closed IS TRUE AND ingested_at<=:evaluated_at"
+            "EXHAUSTION_CANONICAL_WINDOW",
+            "AND is_closed IS TRUE AND ingested_at<=:evaluated_at",
+            "AND exchange='gate.io' AND NULLIF(capture_contract_version, '') IS NOT NULL"
           ]
         },
         {
@@ -22,6 +24,8 @@
           "contains_all": [
             "EXHAUSTION_CLOSED_WINDOW_REGRESSION",
             "test_last_closed_window_remains_valid_during_settlement",
+            "pending_provenance",
+            "foreign_duplicate",
             "STALE_SOURCE"
           ]
         }
