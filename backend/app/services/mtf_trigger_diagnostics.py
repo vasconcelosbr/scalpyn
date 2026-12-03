@@ -76,7 +76,7 @@ def build_diagnostics(result, frames, cfg, as_of, spread, btc_trend, *, ratio=No
     """Expose the exact evaluation's operands; never fetch or invent observations."""
     checks = []
     from ..schemas.mtf_rules import DURATIONS
-    for tf in dict.fromkeys(cfg.stage(k) for k in ('structure','zone','trigger')):
+    for tf in cfg.decision_timeframes():
         duration = DURATIONS[tf]
         frame = frames.get(tf) or {}
         candles = frame.get('candles') or []
@@ -103,10 +103,10 @@ def build_diagnostics(result, frames, cfg, as_of, spread, btc_trend, *, ratio=No
             pattern_details.append(dict(pattern=name, state='PASS' if passed(conditions) else
                                         'UNAVAILABLE' if any(c['state']=='UNAVAILABLE' for c in conditions) else 'FAIL',
                                         conditions=conditions))
-    direction = result['context_4h']['trend'] if evaluated else None
+    asset_trends = result.get('asset_veto_trends', {}) if evaluated else {}
     for key, label, actual, forbidden, enabled, tf in [
-        ('asset_downtrend', 'Tendência do ativo: veto de baixa', direction, 'DOWN', cfg.veto_filters.asset_downtrend, cfg.stage('structure')),
-        ('asset_range', 'Tendência do ativo: veto de lateralidade', direction, 'RANGE', cfg.veto_filters.asset_range, cfg.stage('structure')),
+        ('asset_downtrend', 'Tendência do ativo: veto de baixa', asset_trends.get('asset_downtrend', {}).get('trend'), 'DOWN', cfg.veto_filters.asset_downtrend, cfg.asset_veto_timeframe('asset_downtrend')),
+        ('asset_range', 'Tendência do ativo: veto de lateralidade', asset_trends.get('asset_range', {}).get('trend'), 'RANGE', cfg.veto_filters.asset_range, cfg.asset_veto_timeframe('asset_range')),
         ('btc_downtrend', 'Tendência do Bitcoin', btc_trend, 'DOWN', cfg.veto_filters.btc_downtrend and result['symbol']!='BTC_USDT', cfg.btc_trend_timeframe),
     ]:
         checks.append(check(key, label, actual, '!=', forbidden, role='veto', timeframe=tf, enabled=enabled, waiting=waiting_data))

@@ -35,9 +35,10 @@ export function configValue(config: unknown, path: string): unknown {
 }
 export function withConfigValue(config: MTFConfig, path: string, value: unknown): MTFConfig {
   const next = structuredClone(config);
-  if (path.startsWith('timeframes.') && config.timeframes && config.indicators && config.frame_atr) {
+  const vetoTimeframe = ['asset_downtrend_timeframe', 'asset_range_timeframe', 'btc_trend_timeframe'].includes(path);
+  if ((path.startsWith('timeframes.') || vetoTimeframe) && value && config.timeframes && config.indicators && config.frame_atr) {
     const role = path.split('.')[1] as keyof typeof config.timeframes;
-    const old = config.timeframes[role];
+    const old = vetoTimeframe ? (config[path] ?? (path === 'btc_trend_timeframe' ? '4h' : config.timeframes.structure)) as typeof config.timeframes.structure : config.timeframes[role];
     const target = value as typeof old;
     const source = config.indicators[config.frame_atr[old]!];
     if (old && source && target !== old) {
