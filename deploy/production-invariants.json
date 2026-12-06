@@ -4052,6 +4052,50 @@
           ]
         }
       ]
+    },
+    {
+      "id": "mtf-observational-pattern-research",
+      "description": "Independent, disabled-by-default formation research with causal historical matching and gated calibrated probabilities; no operational scoring or order effects.",
+      "files": [
+        {
+          "path": "backend/app/mtf_patterns/config.py",
+          "contains_all": [
+            "mtf_patterns_v1",
+            "operational_effect: Literal[False]",
+            "class ValidationPolicy"
+          ]
+        },
+        {
+          "path": "backend/app/mtf_patterns/calibration.py",
+          "contains_all": [
+            "BASELINE_IMPROVEMENT_UNPROVEN",
+            "TECHNICAL_BASELINE_IMPROVEMENT_UNPROVEN",
+            "MODEL_NOT_VALID_AT_CUTOFF"
+          ]
+        },
+        {
+          "path": "backend/app/mtf_patterns/worker.py",
+          "contains_all": [
+            "mtf_patterns_current",
+            "mtf_patterns_research",
+            "mtf_patterns_control"
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_patterns.py",
+          "contains_all": [
+            "test_research_has_no_differential_effect_on_official_engine",
+            "test_ranking_causality_outcomes_and_deduplication"
+          ]
+        },
+        {
+          "path": "frontend/lib/mtfPatterns.ts",
+          "contains_all": [
+            "currentProbability",
+            "compatibleSnapshot"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import type {PatternOverlay} from '@/lib/mtfPatterns';
+const MTFPatternAnalysis=dynamic(()=>import('@/components/mtf/MTFPatternAnalysis'),{ssr:false});
 import { Activity, ArrowLeft, ChevronDown, ListFilter, Maximize2, Moon, PanelLeftClose, PanelRightClose, RefreshCw, Settings2, ShieldCheck, Sun, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { MTFCandlestickChart } from '@/components/shadow-portfolio/TradeCandlestickChart';
@@ -31,6 +34,8 @@ const statusOrder = { TRIGGERED: 0, ARMED: 1, WAIT: 2, NO_TRADE: 3 };
 function Badge({ analysis }: { analysis?: Analysis | null }) { return <span className={`mtf-badge ${analysis?.status ?? 'pending'}`}>{analysis ? analysis.stage_label ?? analysis.stage_pending ?? statusLabels[analysis.status] : 'AGUARDANDO'}</span>; }
 
 export default function MTFPage() {
+  const [patternsOpen,setPatternsOpen]=useState(false);
+  const [patternOverlay,setPatternOverlay]=useState<PatternOverlay|null>(null);
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [cfg, setCfg] = useState<MTFConfig | null>(null);
   const [prefs, setPrefs] = useState(initialPreferences);
@@ -272,7 +277,7 @@ export default function MTFPage() {
       <div><small>SCORE DO PERFIL</small><strong>{number(profileScoreValue(analysis?.score),1)}</strong></div>
       <Badge analysis={analysis}/><span className="mtf-asof">Mercado real · Simulação Shadow<br/>Candle {date(analysis?.candle_closed_5m)}–{date(analysis?.candle_close_at_utc)} (fechado)</span>
     </div>
-    <div className="mtf-toolbar"><label className="mtf-select"><span>Watchlist</span><select aria-label="Watchlist" value={watchlist} onChange={e => { setWatchlist(e.target.value); preference({last_watchlist:e.target.value}); setAssets([]); setSymbol(''); setProfile(''); }}>{boot?.watchlists.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label><button onClick={() => setLeft(!left)}><PanelLeftClose size={14}/> Ativos</button><button onClick={() => setRight(!right)}><PanelRightClose size={14}/> Análise</button><Link href="/grafico-mtf/historico">Histórico de observações</Link><Link href="/grafico-mtf/replays">Replay de gatilhos</Link><div className="mtf-spacer"/><button onClick={() => preference({ timezone: prefs.timezone === 'UTC' ? 'America/Sao_Paulo' : 'UTC' })}>{prefs.timezone === 'UTC' ? 'UTC' : 'Brasília'}</button><MTFTriggerAudio enabled={prefs.sound} active={shown.some(asset => asset.mtf?.status === 'TRIGGERED')} onChange={sound => preference({sound})}/><button onClick={() => setRefresh(v => v+1)}><RefreshCw size={14} className={loading ? 'spin' : ''}/> Atualizar</button></div>
+    <div className="mtf-toolbar"><label className="mtf-select"><span>Watchlist</span><select aria-label="Watchlist" value={watchlist} onChange={e => { setWatchlist(e.target.value); preference({last_watchlist:e.target.value}); setAssets([]); setSymbol(''); setProfile(''); }}>{boot?.watchlists.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label><button onClick={() => setLeft(!left)}><PanelLeftClose size={14}/> Ativos</button><button onClick={() => setRight(!right)}><PanelRightClose size={14}/> Análise</button><button aria-expanded={patternsOpen} onClick={()=>setPatternsOpen(v=>!v)}>Formações gráficas</button><Link href="/grafico-mtf/historico">Histórico de observações</Link><Link href="/grafico-mtf/replays">Replay de gatilhos</Link><div className="mtf-spacer"/><button onClick={() => preference({ timezone: prefs.timezone === 'UTC' ? 'America/Sao_Paulo' : 'UTC' })}>{prefs.timezone === 'UTC' ? 'UTC' : 'Brasília'}</button><MTFTriggerAudio enabled={prefs.sound} active={shown.some(asset => asset.mtf?.status === 'TRIGGERED')} onChange={sound => preference({sound})}/><button onClick={() => setRefresh(v => v+1)}><RefreshCw size={14} className={loading ? 'spin' : ''}/> Atualizar</button></div>
     {!cfg?.enabled && cfg && <div className="mtf-warning">Novas avaliações estão pausadas. O acompanhamento das simulações abertas continua.</div>}
     {cfg && !cfg.monitored_watchlists.includes(watchlist) && <div className="mtf-warning">Esta watchlist está em consulta. Para registrar avaliações continuamente: <button onClick={monitor}>Ativar observação Shadow</button></div>}
     <div className={`mtf-grid ${left ? '' : 'hide-left'} ${right ? '' : 'hide-right'}`}>
@@ -289,7 +294,8 @@ export default function MTFPage() {
         {membership==='removed' && <div className="mtf-warning">Ativo saiu da watchlist.{data && ' Dados anteriores disponíveis apenas para consulta histórica.'}</div>}
         {!progressive.enabled && (loading || evaluationPending) && !analysis && membership!=='removed' && <div className={`mtf-empty ${!data?'mtf-loading':''}`} role="status"><RefreshCw className="spin"/> Carregando avaliação…</div>}
         {progressive.enabled && <div className="mtf-data-freshness" role="status">{progressive.error ?? evaluationLabels[progressive.state]}{progressive.evaluation?.reason_codes.length ? ` · ${progressive.evaluation.reason_codes.map(code=>reasonLabel(code,cfg?.presentation)).join(' · ')}` : ''}</div>}
-        {chartView?.frames[tf] && cfg?.presentation && <><div className="mtf-data-freshness">{historical?`CONSULTA HISTÓRICA · dados de ${date(chartView.as_of)} · sem confirmação de oportunidade atual`:`Dados consultados em ${date(chartView.as_of)}`}</div><MTFCandlestickChart data={chartView} timeframe={tf} preferences={prefs} config={cfg.presentation} onPreference={preference} targetEnabled={watchlist==='l3-consolidated'} analysisCurrent={!!analysis}/></>}
+        {chartView?.frames[tf] && cfg?.presentation && <><div className="mtf-data-freshness">{historical?`CONSULTA HISTÓRICA · dados de ${date(chartView.as_of)} · sem confirmação de oportunidade atual`:`Dados consultados em ${date(chartView.as_of)}`}</div><MTFCandlestickChart data={chartView} timeframe={tf} preferences={prefs} config={cfg.presentation} onPreference={preference} targetEnabled={watchlist==='l3-consolidated'} analysisCurrent={!!analysis} patternOverlay={patternsOpen&&patternOverlay?.symbol===symbol&&patternOverlay?.timeframe===tf?patternOverlay:null}/></>}
+        {patternsOpen&&symbol&&<MTFPatternAnalysis key={`${watchlist}:${symbol}:${tf}:${JSON.stringify(cfg?.indicators)}:${JSON.stringify(cfg?.timeframes)}`} symbol={symbol} timeframe={tf} watchlist={watchlist} closedAt={chartView?.frames[tf]?.candles.filter(c=>c.closed).at(-1)?.time??null} onOverlay={setPatternOverlay}/>}
         {!chartView && !progressive.enabled && !loading && !evaluationPending && !error && membership!=='removed' && <div className="mtf-empty mtf-welcome"><Activity size={42}/><h2>O contexto antes do gatilho.</h2><p>Selecione uma oportunidade para conectar estrutura, zona e price action.</p><span>ESTRUTURA {(cfg?.timeframes?.structure ?? '4h').toUpperCase()} → ZONA {(cfg?.timeframes?.zone ?? '1h').toUpperCase()} → GATILHO {(cfg?.timeframes?.trigger ?? '5m').toUpperCase()}</span></div>}
       </section>
       {right && <aside className="mtf-analysis">
