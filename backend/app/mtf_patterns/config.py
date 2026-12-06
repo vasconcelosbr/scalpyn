@@ -111,6 +111,14 @@ class ValidationPolicy(Strict):
     embargo_candles: int = Field(ge=0)
     seed: int = Field(ge=0)
 
+    @model_validator(mode="after")
+    def independent_resamples(self):
+        if self.bootstrap_block_events >= min(self.min_calibration, self.min_test):
+            raise ValueError("BOOTSTRAP_REQUIRES_MULTIPLE_BLOCKS")
+        if self.min_class_events * 2 > min(self.min_calibration, self.min_test):
+            raise ValueError("CLASS_REQUIREMENT_EXCEEDS_SAMPLE")
+        return self
+
 
 class ProcessingConfig(Strict):
     max_candles: int = Field(default=12000, ge=100, le=100000)

@@ -54,7 +54,7 @@ O estimador bruto pondera vizinhos por distância e suaviza para a taxa-base. Ap
 
 A validação inclui eventos não sobrepostos, purga e embargo, folds cronológicos, treino da escala/index separado da calibração e teste posterior. Registra Brier, log loss, erro de calibração, confiabilidade, cobertura, classes, resultados por regime, taxa-base, baseline técnico por contexto e ablação dos blocos. Ablação é diagnóstico; não escolhe pesos no teste. Ganho sobre ambos os baselines exige limite inferior favorável na reamostragem temporal em blocos. O bootstrap da calibração produz incerteza **condicionada ao índice de treino**, não um intervalo de preço nem toda a incerteza do mercado.
 
-Modelo reprovado, insuficiência de amostra, distribuição incompatível, mudança de estudo, janela usada na validação ou modelo vencido resultam em `probability=null`. Resultados posteriores ao treino, já maturados, monitoram deterioração do erro/calibração. Sem amostra suficiente, o monitor declara essa limitação. Falha nos limites suspende o percentual. Não há retreino automático nem promoção para trading.
+A publicação também exige que o regime atual tenha a amostra mínima e os limites de erro atendidos no bloco final de teste. O bootstrap rejeita blocos que ocupem toda a amostra, evitando uma reamostragem degenerada. Modelo reprovado, insuficiência de amostra, distribuição incompatível, mudança de estudo, janela usada na validação ou modelo vencido resultam em `probability=null`. Resultados posteriores ao treino, já maturados, monitoram deterioração do erro/calibração. Sem amostra suficiente, o monitor declara essa limitação. Falha nos limites suspende o percentual. Não há retreino automático nem promoção para trading.
 
 ## Desempenho e disponibilidade
 

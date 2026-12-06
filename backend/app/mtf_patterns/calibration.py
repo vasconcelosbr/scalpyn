@@ -261,7 +261,22 @@ def train(index, study, duration, now):
         > policy.max_ambiguity_fraction
     ):
         reasons.append("AMBIGUITY_LIMIT")
+    validated_regimes = []
+    if folds:
+        for regime, report in folds[-1]["regimes"].items():
+            if (
+                report["n"] >= policy.min_test
+                and min(report["successes"], report["n"] - report["successes"])
+                >= policy.min_class_events
+                and report["brier"] <= policy.max_brier
+                and report["log_loss"] <= policy.max_log_loss
+                and report["calibration_error"] <= policy.max_calibration_error
+            ):
+                validated_regimes.append(regime)
+    if not validated_regimes:
+        reasons.append("NO_VALIDATED_REGIMES")
     artifact = dict(
+        validated_regimes=validated_regimes,
         status="REJECTED" if reasons else "APPROVED",
         probability=None,
         reasons=sorted(set(reasons)),
@@ -325,6 +340,14 @@ def estimate(query, artifact, study, now):
         or query["start"] <= artifact["validation_end"]
     ):
         return {**result, "status": "EXPIRED", "reasons": ["MODEL_NOT_VALID_AT_CUTOFF"]}
+    if str(tuple(query["blocks"]["context"])) not in artifact.get(
+        "validated_regimes", []
+    ):
+        return {
+            **result,
+            "status": "OUT_OF_DISTRIBUTION",
+            "reasons": ["REGIME_NOT_VALIDATED"],
+        }
     for key, value in query["blocks"].items():
         standardized = np.abs(
             (np.asarray(value) - np.asarray(artifact["scaler"][key]["mean"]))

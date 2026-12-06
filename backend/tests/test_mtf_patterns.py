@@ -443,3 +443,10 @@ def test_terminal_formation_not_resurrected_by_research_snapshot():
     )
     assert result["formations"][0]["id"] == first["id"]
     assert result["formations"][0]["state"] == "INVALIDATED"
+
+
+def test_bootstrap_policy_rejects_degenerate_resampling():
+    invalid = policy().model_dump()
+    invalid["bootstrap_block_events"] = invalid["min_calibration"]
+    with pytest.raises(ValidationError, match="BOOTSTRAP_REQUIRES_MULTIPLE_BLOCKS"):
+        ValidationPolicy.model_validate(invalid)
