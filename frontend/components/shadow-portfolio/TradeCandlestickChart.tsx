@@ -1,5 +1,7 @@
 "use client";
 
+import {FormationPrimitive} from '@/components/mtf/FormationPrimitive';
+import type {PatternOverlay} from '@/lib/mtfPatterns';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CandlestickSeries,
@@ -222,11 +224,12 @@ const overlay = (name: string) => name==='target' || name.startsWith('ema') || n
 import { targetLabel, targetPoints } from '@/lib/mtfSettings';
 
 /** MTF extension: one chart instance, independent data/layout/theme updates. */
-export function MTFCandlestickChart({ data, timeframe, preferences, config, onPreference, targetEnabled = false, analysisCurrent = false }: {
+export function MTFCandlestickChart({ data, timeframe, preferences, config, onPreference, targetEnabled = false, analysisCurrent = false, patternOverlay = null }: {
   data: Omit<ChartData,'analysis'> & {analysis?: ChartData['analysis']}; timeframe: Timeframe; preferences: Preferences; config: Presentation;
   onPreference: (change: Partial<Preferences>) => void;
   targetEnabled?: boolean;
   analysisCurrent?: boolean;
+  patternOverlay?: PatternOverlay|null;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -379,6 +382,18 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
     else if(range) chart.timeScale().setVisibleLogicalRange(range);
     context.current=`${data.symbol}:${timeframe}`;
   }, [data,timeframe,preferences,config,frame,enabled,collapsed,formatPrice,clipping,showTarget,target,targetTitle,bandClock,analysisCurrent,fitBand]);
+
+  const formationRef=useRef<FormationPrimitive|null>(null);
+  useEffect(()=>{
+    const price=priceRef.current;if(!price)return;
+    const primitive=new FormationPrimitive(null,preferences.theme==='light');
+    formationRef.current=primitive;price.attachPrimitive(primitive);
+    return()=>{primitive.detached();formationRef.current=null;};
+  },[]);
+  useEffect(()=>{
+    const valid=patternOverlay&&patternOverlay.symbol===data.symbol&&patternOverlay.timeframe===timeframe&&Date.now()/1000<patternOverlay.validUntil;
+    formationRef.current?.set(valid?patternOverlay.formation:null,preferences.theme==='light');
+  },[patternOverlay,data.symbol,timeframe,preferences.theme]);
 
   useEffect(()=>{
     const animation=requestAnimationFrame(()=>{

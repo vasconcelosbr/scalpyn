@@ -129,6 +129,11 @@ class ConfigService:
         return {}
 
     async def update_config(self, db: AsyncSession, config_type: str, user_id: UUID, new_json: Dict[str, Any], changed_by: UUID, pool_id: Optional[UUID] = None, change_description: str = "") -> Dict[str, Any]:
+        if config_type == 'mtf_pattern_analysis':
+            from ..mtf_patterns.config import StudyConfig
+            if pool_id is not None:
+                raise ValueError('MTF pattern study is user-scoped')
+            new_json = StudyConfig.model_validate(new_json).model_dump()
         if config_type == 'mtf_history':
             from ..schemas.mtf_history import HistoryConfig
             if pool_id is not None:
