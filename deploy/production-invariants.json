@@ -7,6 +7,18 @@
   },
   "required_features": [
     {
+      "id": "mtf-preview-automatic-recovery",
+      "description": "Missing or expired live previews recover through authenticated chart reads; silent sockets reconnect without changing official decisions.",
+      "files": [
+        {"path": "frontend/lib/mtfPreviewConnection.ts", "contains_all": ["MTF_PREVIEW_AUTO_RECOVERY", "STREAM_TIMEOUT", "options.recover(reason)"]},
+        {"path": "frontend/app/grafico-mtf/page.tsx", "contains_all": ["String(needsPreviewRecovery(dataRef.current, previewClock.now()))", "return connectMTFPreview(", "previewNow={previewClock.now}"]},
+        {"path": "frontend/lib/mtfPreviewClock.ts", "contains_all": ["MTF_PREVIEW_SERVER_CLOCK", "performance.now()"]},
+        {"path": "frontend/lib/mtfPreviewClock.test.ts", "contains_all": ["server time accepts fresh previews with workstation clocks behind or ahead", "monotonic clock ignores workstation changes and retains server expiration"]},
+        {"path": "frontend/lib/mtfPreviewConnection.test.ts", "contains_all": ["silent open socket triggers REST recovery and reconnects", "rejected events cannot keep an unusable connection alive", "context disposal cancels retries and ignores obsolete events"]},
+        {"path": "frontend/lib/mtfLivePreview.test.ts", "contains_all": ["REST recovery is required on startup silence expiry and disconnection", "freshest valid preview wins when REST recovery races the live channel"]}
+      ]
+    },
+    {
       "id": "score-fixed-price-position",
       "description": "Score distance metrics retain their governed closed M5 source across profile timeframes; stale, missing and invalid sources stay unavailable, with frozen provenance.",
       "files": [

@@ -18,19 +18,18 @@ function Condition({ row }: { row: TriggerCheck }) {
   </div>;
 }
 
-export function MTFTriggerReadiness({ analysis, preview, current, timezone = 'UTC' }: { analysis: Analysis; preview?: FormingPreview; current: boolean; timezone?: string }) {
-  const [clock, setClock] = useState(Date.now);
+export function MTFTriggerReadiness({ analysis, preview, current, timezone = 'UTC', now = Date.now }: { analysis: Analysis; preview?: FormingPreview; current: boolean; timezone?: string; now?: () => number }) {
+  const [clock, setClock] = useState(now);
   useEffect(() => {
-    setClock(Date.now());
+    setClock(now());
     const expires = Date.parse(preview?.valid_until ?? '');
-    if (!Number.isFinite(expires) || expires <= Date.now()) return;
-    const timer = setTimeout(() => setClock(Date.now()), expires - Date.now());
+    if (!Number.isFinite(expires) || expires <= now()) return;
+    const timer = setTimeout(() => setClock(now()), expires - now());
     return () => clearTimeout(timer);
-  }, [preview?.valid_until]);
-  const now = Math.max(clock, Date.now());
+  }, [preview?.valid_until, now]);
   const diagnostic = preview?.diagnostics;
-  if (!current || !formingPreviewCurrent(preview, analysis, now) || !preview || !diagnostic)
-    return <div className="mtf-readiness" role="status">Prévia do candle em formação indisponível ou vencida. Aguardando nova atualização; o sinal oficial continua dependendo do fechamento.</div>;
+  if (!current || !formingPreviewCurrent(preview, analysis, clock) || !preview || !diagnostic)
+    return <div className="mtf-readiness" role="status">Prévia do candle em formação indisponível ou vencida. {preview?.reason === 'STREAM_TIMEOUT' ? 'Atualização ao vivo sem resposta. ' : preview?.reason === 'STREAM_DISCONNECTED' ? 'Conexão ao vivo interrompida. ' : ''}Recuperação automática por consulta em andamento; o sinal oficial continua dependendo do fechamento.</div>;
   const time = (value: string | null) => value ? new Date(value).toLocaleTimeString('pt-BR', {timeZone: timezone}) : 'indisponível';
   const gates = diagnostic.checks.filter(row => row.role === 'required' || row.role === 'veto');
   const pending = gates.filter(row => !['PASS', 'DISABLED'].includes(row.state));
@@ -39,7 +38,7 @@ export function MTFTriggerReadiness({ analysis, preview, current, timezone = 'UT
   const confirmed = analysis.status === 'TRIGGERED';
   return <section className={`mtf-readiness tracking`} aria-label="Caminho até o gatilho">
     <div className="mtf-readiness-heading"><strong>{confirmed ? <CheckCircle2 size={16}/> : <Activity size={16}/>} Prévia · candle em formação</strong><span role="status">{pending.length ? `${blockers.length} pendentes · ${waiting.length} aguardando` : 'Prévia atendida — aguardando fechamento'}</span></div>
-    <p>Atualizado {time(preview.observed_at_utc)} · {preview.delivery === 'stream' ? 'Ao vivo · eventos da Gate.io' : 'Conectando ao vivo · consulta de recuperação'} · fechamento previsto {time(preview.candle_close_at_utc)}. {confirmed ? 'Gatilho oficial confirmado no candle anterior.' : 'Confirmação oficial somente no fechamento.'}</p>
+    <p>Atualizado {time(preview.observed_at_utc)} · {preview.delivery === 'stream' ? 'Ao vivo · eventos da Gate.io' : 'Atualização por consulta · reconexão ao vivo automática'} · fechamento previsto {time(preview.candle_close_at_utc)}. {confirmed ? 'Gatilho oficial confirmado no candle anterior.' : 'Confirmação oficial somente no fechamento.'}</p>
     <p>Indicadores do candle aberto podem mudar. Pivôs e tendência do BTC permanecem confirmados; capital e fluxo mantêm o horário de sua fonte.</p>
     {blockers.map(row => <Condition key={row.id} row={row}/>)}
 

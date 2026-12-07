@@ -80,7 +80,8 @@ export class ApiError extends Error {
 export async function apiFetch<T = any>(
   endpoint: string,
   options: RequestInit = {},
-  responseType: 'json' | 'blob' = 'json'
+  responseType: 'json' | 'blob' = 'json',
+  observeResponse?: (response: Response) => void
 ): Promise<T> {
   const token = getToken();
   let requestToken = token;
@@ -158,6 +159,7 @@ export async function apiFetch<T = any>(
     });
   }
 
+  observeResponse?.(res);
   if (res.status === 204) return undefined as unknown as T;
   if (responseType === 'blob') return await res.blob() as T;
   const text = await res.text();
