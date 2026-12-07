@@ -16,6 +16,7 @@ from app.mtf_patterns.config import StudyConfig, StudyRequest, FAMILIES
 from app.mtf_patterns.repository import encoded
 from app.mtf_patterns.storage import ArtifactStore
 from app.mtf_patterns.runtime import broker_isolated
+from app.mtf_patterns.history import history_manifests
 
 router = APIRouter(
     prefix="/api/mtf/pattern-analysis", tags=["Observational MTF research"]
@@ -138,6 +139,8 @@ async def request_study(
         raise HTTPException(429, "RESEARCH_PAUSED")
     if payload.kind == "CALIBRATE" and (not cfg.validation or not cfg.outcome):
         raise HTTPException(422, "OUTCOME_AND_VALIDATION_POLICY_REQUIRED")
+    if payload.kind == "CALIBRATE" and cfg.outcome and cfg.outcome.candles_for(DURATIONS[payload.timeframe]) is None:
+        raise HTTPException(422, "HORIZON_NOT_DIVISIBLE")
     choices = await mtf_chart_service.watchlist_options(db, uid)
     if not any(w["id"] == payload.watchlist_id for w in choices):
         raise HTTPException(404, "WATCHLIST_NOT_FOUND")
@@ -177,8 +180,10 @@ async def request_study(
             )
         ).first()
         availability.append([tf, list(latest) if latest else None])
+    supplements = await history_manifests(db, uid, payload.symbol, cutoff)
     identity = canonical_hash(
         [
+            [r["artifact_key"] for r in supplements],
             availability,
             str(uid),
             payload.symbol,
@@ -325,3 +330,9 @@ async def matches(
         total=len(entries),
         next_offset=offset + limit if offset + limit < len(entries) else None,
     )
+
+
+@router.get("/history")
+async def history_status(symbol: str = Query(pattern=r"^[A-Z0-9]+_USDT$",max_length=30), db=Depends(get_db), uid: UUID=Depends(get_current_user_id)):
+    rows = await history_manifests(db,uid,symbol,int(time.time()))
+    return dict(frames=[r["manifest"] for r in rows],operational_effect=False)

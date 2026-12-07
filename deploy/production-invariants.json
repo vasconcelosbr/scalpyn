@@ -7,6 +7,49 @@
   },
   "required_features": [
     {
+      "id": "mtf-reading-summary-and-hour-study",
+      "description": "Frozen stage checks, typed timeframe zones, directional forming candles and independent elapsed-hour research with as-of history fencing.",
+      "files": [
+        {
+          "path": "frontend/app/grafico-mtf/page.tsx",
+          "contains_all": [
+            "<MTFReadingSummary",
+            "<MTFReadingContext",
+            "summaryTarget={researchTarget}"
+          ]
+        },
+        {
+          "path": "frontend/lib/mtfReading.test.ts",
+          "contains_all": [
+            "failed OR child remains contextual",
+            "zones keep type, provenance, confirmation time"
+          ]
+        },
+        {
+          "path": "frontend/lib/mtfStudyHorizon.ts",
+          "contains_all": [
+            "horizon_seconds:3600",
+            "3600%seconds"
+          ]
+        },
+        {
+          "path": "backend/app/mtf_patterns/history.py",
+          "contains_all": [
+            "merge_history",
+            "SYMBOL_NOT_IN_AUTHORIZED_WATCHLIST",
+            "HISTORY_REQUEST_BUDGET_EXCEEDED"
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_pattern_history.py",
+          "contains_all": [
+            "test_history_import_cannot_leak_into_earlier_cutoff_or_override_canonical",
+            "test_exact_elapsed_hour_and_unsupported_coarse_period"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mtf-preview-automatic-recovery",
       "description": "Missing or expired live previews recover through authenticated chart reads; silent sockets reconnect without changing official decisions.",
       "files": [

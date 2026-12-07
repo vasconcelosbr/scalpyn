@@ -18,6 +18,7 @@ import { chartRemovalState } from '@/lib/mtfMembership';
 import { MTFSettingsDialog } from '@/components/mtf/MTFSettingsDialog';
 import { MTFPumpFlow } from '@/components/mtf/MTFPumpFlow';
 import { MTFTriggerDiagnostics } from '@/components/mtf/MTFTriggerDiagnostics';
+import { MTFReadingSummary, MTFReadingContext } from '@/components/mtf/MTFReadingSummary';
 import { MTFArmingRoadmap } from '@/components/mtf/MTFArmingRoadmap';
 import { watchlistArmingAnalysis } from '@/lib/mtfArmingRoadmap';
 import { MTFBitcoinTicker } from '@/components/mtf/MTFBitcoinTicker';
@@ -37,7 +38,8 @@ function Badge({ analysis }: { analysis?: Analysis | null }) { return <span clas
 
 export default function MTFPage() {
   const [previewClock] = useState(createMTFPreviewClock);
-  const [patternsOpen,setPatternsOpen]=useState(false);
+  const [patternsOpen,setPatternsOpen]=useState(true);
+  const [researchTarget,setResearchTarget]=useState<HTMLDivElement|null>(null);
   const [patternOverlay,setPatternOverlay]=useState<PatternOverlay|null>(null);
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [cfg, setCfg] = useState<MTFConfig | null>(null);
@@ -239,11 +241,11 @@ export default function MTFPage() {
   const analysis = progressive.enabled ? progressive.analysis : historical || loadedContext !== `${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}` ? undefined : data?.analysis;
   const visual = progressive.enabled ? (loadedContext===`${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}` && data?.analysis.config_hash===progressive.evaluation?.config_hash ? data : null) ?? progressive.candles : data;
   const chartView=visual ? {...visual,analysis:progressive.enabled?analysis:('analysis' in visual?visual.analysis:undefined)} : null;
-  const armingAnalysis = analysis ?? (!progressive.enabled && !listError ? watchlistArmingAnalysis(assets.find(a=>a.symbol===symbol),symbol,profile,Date.now()) : undefined);
+  const armingAnalysis = analysis ?? (!progressive.enabled && !listError ? watchlistArmingAnalysis(assets.find(a=>a.symbol===symbol),symbol,profile,previewClock.now()) : undefined);
   const plan = analysis?.plan;
   // Consolidated membership/status comes from the same observation as Aprovados;
   // selecting a symbol or an exploratory profile must not rewrite that snapshot.
-  const shown = assets.map(a => listError ? {...a,mtf:undefined} : progressive.enabled ? {...a,mtf:a.symbol===symbol?analysis:watchlistArmingAnalysis(a,a.symbol,a.profile_id??'',Date.now())} : watchlist !== 'l3-consolidated' && a.symbol === data?.symbol ? { ...a, mtf: analysis, structure_context:data?.structure_context } : a)
+  const shown = assets.map(a => listError ? {...a,mtf:undefined} : progressive.enabled ? {...a,mtf:a.symbol===symbol?analysis:watchlistArmingAnalysis(a,a.symbol,a.profile_id??'',previewClock.now())} : watchlist !== 'l3-consolidated' && a.symbol === data?.symbol ? { ...a, mtf: analysis, structure_context:data?.structure_context } : a)
     .filter(a => !prefs.aligned_only || a.mtf?.status === 'ARMED' || a.mtf?.status === 'TRIGGERED')
     .sort((a,b) => (scoreOrder ? 0 : (statusOrder[a.mtf?.status ?? 'NO_TRADE'] - statusOrder[b.mtf?.status ?? 'NO_TRADE'])) || (profileScoreValue(assetProfileScore(b)) ?? -Infinity)-(profileScoreValue(assetProfileScore(a)) ?? -Infinity) || a.symbol.localeCompare(b.symbol));
   const date = (value?: string | null) => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('pt-BR', { timeZone: prefs.timezone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
@@ -276,25 +278,30 @@ export default function MTFPage() {
       {left && <aside className="mtf-assets mtf-card"><div className="mtf-card-title"><strong>{boot?.watchlists.find(w => w.id === watchlist)?.name}</strong><span>{assets.length} ativos</span></div><div className="mtf-asset-controls"><label><input type="checkbox" checked={prefs.aligned_only} onChange={e => preference({ aligned_only: e.target.checked })}/> Só alinhados</label><button onClick={() => setScoreOrder(!scoreOrder)}><ListFilter size={13}/>{scoreOrder ? 'Score do perfil' : 'Status / score'}</button></div>
         {listError && <div className="mtf-error">{listError}</div>}{limited && <div className="mtf-warning">Lista limitada pela configuração.</div>}
         <div className="mtf-asset-head"><span>ATIVO</span><span title={structureTooltip}>ESTRUTURA {(cfg?.timeframes?.structure ?? '4h').toUpperCase()} / ZONA {(cfg?.timeframes?.zone ?? '1h').toUpperCase()}</span><span>SCORE</span></div>
-        {shown.map(asset => <button className={`mtf-asset ${symbol === asset.symbol ? 'selected' : ''}`} key={asset.symbol} onClick={() => {setSymbol(asset.symbol);setRight(true);preference({last_symbol:asset.symbol});}}><div><strong>{asset.symbol.replace('_','/')}</strong><small>{asset.current_price?.toLocaleString("pt-BR",{maximumSignificantDigits:16}) ?? "—"}</small><small>{asset.price_snapshot_at ? date(asset.price_snapshot_at) : 'Horário indisponível'}</small><span>{asset.mtf?.trigger_5m ? patternShort[asset.mtf.trigger_5m.pattern] : '—'} · {date(asset.mtf?.candle_close_at_utc)}</span></div><div><MTFStructureCompact analysis={asset.mtf} context={asset.structure_context}/><small>{asset.mtf?.zone_1h ? `${number(asset.mtf.zone_1h.distance_atr,1)} ATR` : '—'}</small><Badge analysis={asset.mtf}/></div><b>{number(profileScoreValue(assetProfileScore(asset)),1)}</b></button>)}
+        {shown.map(asset => <button className={`mtf-asset ${symbol === asset.symbol ? 'selected' : ''}`} key={asset.symbol} onClick={() => {setSymbol(asset.symbol);setRight(true);preference({last_symbol:asset.symbol});}}><div><strong>{asset.symbol.replace('_','/')}</strong><small>{asset.current_price?.toLocaleString("pt-BR",{maximumSignificantDigits:16}) ?? "—"}</small><small>{asset.price_snapshot_at ? date(asset.price_snapshot_at) : 'Horário indisponível'}</small><span>{asset.mtf?.trigger_5m ? patternShort[asset.mtf.trigger_5m.pattern] : '—'} · {date(asset.mtf?.candle_close_at_utc)}</span></div><div><MTFStructureCompact analysis={asset.mtf} context={asset.structure_context}/><small>{asset.mtf?.zone_1h ? `${number(asset.mtf.zone_1h.distance_atr,1)} ATR` : '—'}</small><Badge analysis={asset.mtf}/></div><b>{number(profileScoreValue(assetProfileScore(asset),previewClock.now()),1)}</b><MTFReadingSummary compact analysis={asset.mtf} score={assetProfileScore(asset)} now={previewClock.now}/></button>)}
         {!shown.length && <div className="mtf-empty">{listLoading ? 'Consultando oportunidades…' : prefs.aligned_only ? 'Nenhum ativo alinhado neste momento.' : 'Nenhuma oportunidade nesta watchlist. Selecione outra lista para explorar.'}</div>}
         <footer>Preços: snapshot da watchlist; horário de atualização quando disponível. Elegibilidade conforme os filtros habilitados em Vetos. Score da avaliação do perfil na Watchlist; os vetos MTF não alteram a pontuação.</footer>
         <section className="mtf-card"><div className="mtf-card-title"><strong>Expectativa · Shadow MTF</strong></div><div className="mtf-panel-body">{report?.groups.length ? report.groups.map(group => <div className="mtf-reading" key={`${group.pattern}:${group.config_hash}`}><strong>{patternLabels[group.pattern] ?? group.pattern ?? 'Regra JSON'} · {(group.timeframe ?? '5m').toUpperCase()}</strong><p>Amostra: {group.n} · Média líquida: {number(group.mean_pct,3)}%</p><p>{group.confidence_interval ? `IC ${number(report.confidence_level*100,0)}%: ${number(group.confidence_interval[0],3)}% a ${number(group.confidence_interval[1],3)}%` : 'Amostra insuficiente para intervalo de confiança.'}</p><small>Taxa por lado: {number(group.fee_per_side_pct,3)}% · Slippage: {number(group.slippage_pct,3)}% · Ambíguos: {group.ambiguous}</small></div>) : <p className="mtf-muted">Ainda não há resultados encerrados para estimar expectativa.</p>}<p className="mtf-muted">Apuração por versão de configuração. Intervalos descritivos; observações sobrepostas não são independentes. Sem calibração ou promoção automática.</p></div></section>
       </aside>}
       <section className="mtf-center mtf-card">
+        <MTFReadingSummary analysis={armingAnalysis} now={previewClock.now}/>
         {error && <div className="mtf-error">{error}<button onClick={() => setRefresh(v=>v+1)}>Tentar novamente</button></div>}
         {membership==='removed' && <div className="mtf-warning">Ativo saiu da watchlist.{data && ' Dados anteriores disponíveis apenas para consulta histórica.'}</div>}
         {!progressive.enabled && (loading || evaluationPending) && !analysis && membership!=='removed' && <div className={`mtf-empty ${!data?'mtf-loading':''}`} role="status"><RefreshCw className="spin"/> Carregando avaliação…</div>}
         {progressive.enabled && <div className="mtf-data-freshness" role="status">{progressive.error ?? evaluationLabels[progressive.state]}{progressive.evaluation?.reason_codes.length ? ` · ${progressive.evaluation.reason_codes.map(code=>reasonLabel(code,cfg?.presentation)).join(' · ')}` : ''}</div>}
         {chartView?.frames[tf] && cfg?.presentation && <><div className="mtf-data-freshness">{historical?`CONSULTA HISTÓRICA · dados de ${date(chartView.as_of)} · sem confirmação de oportunidade atual`:`Dados consultados em ${date(chartView.as_of)}`}</div><MTFCandlestickChart previewNow={previewClock.now} data={chartView} timeframe={tf} preferences={prefs} config={cfg.presentation} onPreference={preference} targetEnabled={watchlist==='l3-consolidated'} analysisCurrent={!!analysis} patternOverlay={patternsOpen&&patternOverlay?.symbol===symbol&&patternOverlay?.timeframe===tf?patternOverlay:null}/></>}
-        {patternsOpen&&symbol&&<MTFPatternAnalysis key={`${watchlist}:${symbol}:${tf}:${JSON.stringify(cfg?.indicators)}:${JSON.stringify(cfg?.timeframes)}`} symbol={symbol} timeframe={tf} watchlist={watchlist} closedAt={chartView?.frames[tf]?.candles.filter(c=>c.closed).at(-1)?.time??null} onOverlay={setPatternOverlay}/>}
+        {patternsOpen&&symbol&&<MTFPatternAnalysis key={`${watchlist}:${symbol}:${tf}:${JSON.stringify(cfg?.indicators)}:${JSON.stringify(cfg?.timeframes)}`} symbol={symbol} timeframe={tf} watchlist={watchlist} now={previewClock.now} summaryTarget={researchTarget} strategySizing={cfg?.stop_sizing} closedAt={chartView?.frames[tf]?.candles.filter(c=>c.closed).at(-1)?.time??null} onOverlay={setPatternOverlay}/>}
         {!chartView && !progressive.enabled && !loading && !evaluationPending && !error && membership!=='removed' && <div className="mtf-empty mtf-welcome"><Activity size={42}/><h2>O contexto antes do gatilho.</h2><p>Selecione uma oportunidade para conectar estrutura, zona e price action.</p><span>ESTRUTURA {(cfg?.timeframes?.structure ?? '4h').toUpperCase()} → ZONA {(cfg?.timeframes?.zone ?? '1h').toUpperCase()} → GATILHO {(cfg?.timeframes?.trigger ?? '5m').toUpperCase()}</span></div>}
       </section>
       {right && <aside className="mtf-analysis">
+        <MTFReadingContext analysis={analysis} context={chartView?.structure_context} now={previewClock.now}/>
+        <div ref={setResearchTarget} className="mtf-research-reading"/>
+        <details className="mtf-card mtf-legacy-details"><summary>Diagnóstico completo de ARMADO e GATILHO</summary>
         <MTFArmingRoadmap key={`arming:${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`} analysis={armingAnalysis} symbol={symbol} date={date} precision={data?.symbol===symbol ? data.price_format?.precision : undefined} fromWatchlist={!analysis}/>
         {cfg?.presentation && <MTFPumpFlow key={`flow:${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`} context={analysis?.pump_flow} watchlist={watchlist} pollSeconds={cfg.presentation.watchlist_poll_seconds} timezone={prefs.timezone} stale={historical} />}
         <MTFTriggerDiagnostics key={`${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`} analysis={analysis} symbol={symbol} date={date}
           pending={historical ? 'Avaliação indisponível ou desatualizada. Aguardando atualização.' : undefined}/>
+        </details>
         <section className="mtf-card"><div className="mtf-card-title"><strong>Plano simulado · {(analysis?.stage_timeframes?.trigger ?? '5m').toUpperCase()}</strong><Badge analysis={analysis}/></div><div className="mtf-panel-body">
           <MTFEntryContext analysis={analysis} presentation={cfg?.presentation} structure={data?.structure_context} precision={data?.price_format?.precision} timezone={prefs.timezone}/>
           <div className="mtf-data-row"><span>Gatilho</span><b>{analysis?.trigger_5m ? patternLabels[analysis.trigger_5m.pattern] : '—'}</b></div>

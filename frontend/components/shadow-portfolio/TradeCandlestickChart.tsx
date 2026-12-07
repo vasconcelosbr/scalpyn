@@ -221,6 +221,7 @@ export function TradeCandlestickChart({ data }: { data: ShadowTradeChartResponse
 const family = (name: string) => name.startsWith('di_') || name.startsWith('adx') ? 'adx' : name.split('_')[0];
 const overlay = (name: string) => name==='target' || name.startsWith('ema') || name.startsWith('bb_') || name==='vwap' || name==='psar';
 
+import { readingZones } from '@/lib/mtfReading';
 import { targetLabel, targetPoints } from '@/lib/mtfSettings';
 
 /** MTF extension: one chart instance, independent data/layout/theme updates. */
@@ -240,17 +241,17 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const zoneRef = useRef<ZonePrimitive | null>(null);
   const entryBandRef = useRef<EntryBandPrimitive | null>(null);
-  const [bandClock, setBandClock] = useState(Date.now);
+  const [bandClock, setBandClock] = useState(previewNow ?? Date.now);
   const [fitBand, setFitBand] = useState(false);
   const band = config.entry_band_enabled && data.analysis ? entryBandView(data.analysis, analysisCurrent, bandClock) : null;
   const bandAvailable = !!band && band.low != null && band.high != null && band.state !== 'UNAVAILABLE';
   useEffect(() => {
-    setBandClock(Date.now());
+    setBandClock((previewNow ?? Date.now)());
     const expires = Date.parse(data.analysis?.entry_candidate?.valid_until ?? '');
-    if (!Number.isFinite(expires) || expires <= Date.now()) return;
-    const timer = setTimeout(() => setBandClock(Date.now()), expires - Date.now());
+    if (!Number.isFinite(expires) || expires <= (previewNow ?? Date.now)()) return;
+    const timer = setTimeout(() => setBandClock((previewNow ?? Date.now)()), expires - (previewNow ?? Date.now)());
     return () => clearTimeout(timer);
-  }, [data.analysis?.entry_candidate]);
+  }, [data.analysis?.entry_candidate,previewNow]);
   useEffect(() => { setFitBand(false); }, [data.symbol]);
   const priceLines = useRef<IPriceLine[]>([]);
   const layoutKey = useRef('');
@@ -260,6 +261,8 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
   const [visibleRange, setVisibleRange] = useState<{from:number;to:number}|null>(null);
   const [height, setHeight] = useState(config.panel_heights.price);
   const frame = data.frames[timeframe];
+  const zoneRows = readingZones(data.frames,timeframe,data.analysis?.stage_timeframes?.zone,Math.min(bandClock/1000,Date.parse(data.as_of)/1000));
+  const displayedZones = zoneRows.flatMap(row=>[row.support,row.resistance].filter(z=>z!=null));
   const target = useMemo(() => targetPoints(frame.candles, config.target_pct), [frame.candles, config.target_pct]);
   const targetTitle = config.target_pct == null ? 'Target' : targetLabel(config.target_pct);
   const showTarget = targetEnabled && preferences.show_target !== false && target.length > 0;
@@ -350,10 +353,10 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
     price.applyOptions({priceFormat:data.price_format?{type:'price',precision:data.price_format.precision,minMove:data.price_format.min_move}:{type:'custom',formatter:formatPrice,minMove:Number.EPSILON},
       autoscaleInfoProvider:(base:()=>AutoscaleInfo|null)=>{
         const scale = clipping?{priceRange:{minValue:clipping.low,maxValue:clipping.high}}:base();
-        if (scale?.priceRange && fitBand && bandAvailable) return {...scale,priceRange:{minValue:Math.min(scale.priceRange.minValue,band!.low!),maxValue:Math.max(scale.priceRange.maxValue,band!.high!)}};
+        if (scale?.priceRange && fitBand) return {...scale,priceRange:{minValue:Math.min(scale.priceRange.minValue,...displayedZones.map(z=>z.low),...(bandAvailable?[band!.low!]:[])),maxValue:Math.max(scale.priceRange.maxValue,...displayedZones.map(z=>z.high),...(bandAvailable?[band!.high!]:[]))}};
         return scale;
       }});
-    price.setData(frame.candles.map(c=>({...c,time:c.time as Time,...(c.closed?{}:{color:'#6b7280',wickColor:'#6b7280'})})));
+    price.setData(frame.candles.map(c=>({...c,time:c.time as Time})));
     volumeRef.current?.setData(frame.candles.map(c=>({time:c.time as Time,value:c.volume,color:c.close>=c.open?'#18c98b60':'#ff526360'})));
     lines.current.forEach((series,name)=>{
       if (name==='target') series.applyOptions({title:targetTitle,priceFormat:data.price_format?{type:'price',precision:data.price_format.precision,minMove:data.price_format.min_move}:{type:'custom',formatter:formatPrice,minMove:Number.EPSILON}});
@@ -361,17 +364,12 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
     });
     markersRef.current?.setMarkers(visibleMarks(frame,config,preferences,timeframe===(data.analysis?.stage_timeframes?.trigger ?? '5m')?data.analysis?.trigger_5m??null:null).map(m=>({time:m.time as Time,text:m.label,position:m.above?'aboveBar':'belowBar',shape:'circle',color:m.pattern?(m.above?COLORS.red:COLORS.green):'#95a3b8'})));
     if (zoneRef.current) price.detachPrimitive(zoneRef.current);
-    const reference=data.frames[data.analysis?.stage_timeframes?.trigger ?? '5m'].candles.filter(c=>c.closed).at(-1)?.close;
-    const zones=reference==null?[]:(frame.zones??[]);
-    const below=zones.filter(z=>z.high<reference!).sort((a,b)=>b.high-a.high).slice(0,config.zones_per_side);
-    const above=zones.filter(z=>z.low>reference!).sort((a,b)=>a.low-b.low).slice(0,config.zones_per_side);
-    const inside=zones.filter(z=>z.low<=reference! && z.high>=reference!).slice(0,config.zones_per_side);
-    zoneRef.current=new ZonePrimitive(preferences.show_zones===false?[]:[...below,...inside,...above]);price.attachPrimitive(zoneRef.current);
+    zoneRef.current=new ZonePrimitive(preferences.show_zones===false?[]:displayedZones.map(z=>({...z,drawAt:frame.candles.find(c=>c.time>=z.available_at)?.time ?? z.available_at})),formatPrice);price.attachPrimitive(zoneRef.current);
     if (entryBandRef.current) {price.detachPrimitive(entryBandRef.current);entryBandRef.current=null;}
-    if (bandAvailable) {entryBandRef.current=new EntryBandPrimitive(band!.low!,band!.high!,entryBandColors[band!.state]);price.attachPrimitive(entryBandRef.current);}
+    if (bandAvailable) {entryBandRef.current=new EntryBandPrimitive(band!.low!,band!.high!,'#38bdf8');price.attachPrimitive(entryBandRef.current);}
     priceLines.current.forEach(line=>price.removePriceLine(line));priceLines.current=[];
     if (bandAvailable) for(const [title,value] of [['FAIXA CANDIDATA · MÍN',band!.low!],['FAIXA CANDIDATA · MÁX',band!.high!]] as const)
-      priceLines.current.push(price.createPriceLine({price:value,color:entryBandColors[band!.state],lineWidth:1,lineStyle:2,axisLabelVisible:true,title}));
+      priceLines.current.push(price.createPriceLine({price:value,color:'#38bdf8',lineWidth:1,lineStyle:2,axisLabelVisible:true,title}));
     if (band?.state==='CONFIRMED' && band.entry!=null)
       priceLines.current.push(price.createPriceLine({price:band.entry,color:entryBandColors.CONFIRMED,lineWidth:2,lineStyle:0,axisLabelVisible:true,title:'GATILHO CONFIRMADO · SHADOW'}));
     const plan=data.analysis?.plan;
@@ -392,9 +390,9 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
     return()=>{primitive.detached();formationRef.current=null;};
   },[]);
   useEffect(()=>{
-    const valid=patternOverlay&&patternOverlay.symbol===data.symbol&&patternOverlay.timeframe===timeframe&&Date.now()/1000<patternOverlay.validUntil;
+    const valid=patternOverlay&&patternOverlay.symbol===data.symbol&&patternOverlay.timeframe===timeframe&&(previewNow ?? Date.now)()/1000<patternOverlay.validUntil;
     formationRef.current?.set(valid?patternOverlay.formation:null,preferences.theme==='light');
-  },[patternOverlay,data.symbol,timeframe,preferences.theme]);
+  },[patternOverlay,data.symbol,timeframe,preferences.theme,previewNow,bandClock]);
 
   useEffect(()=>{
     const animation=requestAnimationFrame(()=>{
@@ -421,20 +419,21 @@ export function MTFCandlestickChart({ data, timeframe, preferences, config, onPr
     {!data.price_format&&<div className="mtf-warning">Precisão do par indisponível; preços exibidos sem arredondamento por tick.</div>}
     {(frame.error||frame.warmup?.reason)&&<div className="mtf-warning">Histórico insuficiente ou descontínuo: indicadores sem cobertura permanecem indisponíveis.</div>}
     {frame.stale&&<div className="mtf-warning">Dados de mercado atrasados — sem confirmação de sinal atual.</div>}
+    <section className="mtf-zone-summary" aria-label="Faixas de suporte e resistência"><header><strong>Mapa de preços</strong><button onClick={()=>setFitBand(!fitBand)} aria-pressed={fitBand}>{fitBand?'Restaurar enquadramento':'Enquadrar faixas'}</button></header>{zoneRows.map(row=><div key={row.timeframe} className="mtf-zone-source"><small>{row.timeframe.toUpperCase()} · {row.origin==='both'?'Gráfico e zona da estratégia':row.origin==='chart'?'Período do gráfico':'Zona da estratégia'}</small><div className="mtf-zone-pair">{(['support','resistance'] as const).map(kind=><div key={kind} className={kind}><span>{kind==='support'?'Suporte':'Resistência'}</span><b>{row[kind]?`${formatPrice(row[kind]!.low)} — ${formatPrice(row[kind]!.high)}`:'Não disponível'}</b><small>{row[kind]?`Confirmado em ${date(row[kind]!.available_at)} · leitura de ${date(Date.parse(data.as_of)/1000)}`:row.reason??`Sem ${kind==='support'?'suporte':'resistência'} confirmado deste período na direção do preço.`}</small></div>)}</div></div>)}</section>
     {config.entry_band_enabled && <section className={`mtf-entry-band ${band?.state ?? 'UNAVAILABLE'}`} aria-label="Faixa candidata de entrada" aria-live="polite">
       <div className="mtf-entry-band-heading"><strong>Faixa candidata · suporte {(band?.timeframe ?? '1h').toUpperCase()}</strong><span>{entryBandLabels[band?.state ?? 'UNAVAILABLE']}</span></div>
       {bandAvailable ? <>
-        <div className="mtf-entry-band-prices"><b>{formatPrice(band!.low!)} — {formatPrice(band!.high!)}</b><button onClick={()=>setFitBand(!fitBand)} aria-pressed={fitBand}>{fitBand?'Restaurar enquadramento':'Enquadrar faixa'}</button></div>
+        <div className="mtf-entry-band-prices"><b>{formatPrice(band!.low!)} — {formatPrice(band!.high!)}</b><button onClick={()=>setFitBand(!fitBand)} aria-pressed={fitBand}>{fitBand?'Restaurar enquadramento':'Enquadrar faixas'}</button></div>
         <p>Suporte: {formatPrice(band!.support_low!)} — {formatPrice(band!.support_high!)} · proximidade: {number(band!.proximity_atr,2)} × ATR do {(band?.timeframe ?? '1h').toUpperCase()}.</p>
         {data.analysis && <MTFEntryBandVetoes analysis={data.analysis} presentation={config}/>}
         {band?.state==='CONFIRMED' && band.entry!=null && <p>Entrada confirmada para simulação: {formatPrice(band.entry)}.</p>}
         <p>Faixa da avaliação de {date(Date.parse(band!.evaluated_at)/1000)}, válida até {date(Date.parse(band!.valid_until)/1000)}. Guia atual de proximidade; não representa entradas históricas nem aprovação de todos os preços da faixa.</p>
       </> : <p>{band?.reason==='NO_SUPPORT'?'Sem suporte confirmado selecionado pela análise.':'Sem avaliação atual válida para desenhar a faixa.'}</p>}
-      {data.analysis && <MTFTriggerReadiness analysis={data.analysis} preview={data.forming_preview} current={analysisCurrent && bandAvailable} timezone={preferences.timezone} now={previewNow}/>}
+      {data.analysis && <MTFTriggerReadiness analysis={data.analysis} preview={data.forming_preview} current={analysisCurrent} timezone={preferences.timezone} now={previewNow}/>}
     </section>}
     <div className="mtf-chart-scroll"><div ref={host} style={{width:'100%',height}} /></div>
     <div className="mtf-hover-detail">{showTarget && candle && <span className="mtf-target-value">{targetTitle} {formatPrice(target.find(p=>p.time===candle.time)?.value ?? NaN)} · </span>}{candle&&Object.entries(frame.indicators).flatMap(([name,points])=>{const point=points.find(p=>p.time===candle.time);return point?[`${name.toUpperCase()} ${number(point.value,4)}`]:[];}).join(' · ')}<br/>{frame.patterns.filter(p=>p.time===candle?.time).map(p=>patternLabels[p.pattern]??'Padrão').join(' · ')}</div>
     {targetEnabled && <div className="mtf-chart-note">{targetTitle}: valorização bruta sobre o fechamento de cada candle, antes de taxas. O ponto em formação acompanha o preço.</div>}
-    <div className="mtf-chart-note">Zonas do {timeframe.toUpperCase()} · Contexto do plano: {(data.analysis?.stage_timeframes?.zone ?? '1h').toUpperCase()} · Candle cinza em formação não gera sinal · {preferences.timezone==='UTC'?'UTC':'Brasília'}</div>
+    <div className="mtf-chart-note">Zonas do {timeframe.toUpperCase()} · Contexto do plano: {(data.analysis?.stage_timeframes?.zone ?? '1h').toUpperCase()} · Candle em formação: verde na alta, vermelho na queda; confirmação somente no fechamento · {preferences.timezone==='UTC'?'UTC':'Brasília'}</div>
   </div>;
 }

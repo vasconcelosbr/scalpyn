@@ -107,7 +107,7 @@ def analyze(raw, source, study, tf, cutoff, artifact=None, prior=None, index=Non
             ],
         ),
         historical_outcomes=historical(matches),
-        outcome_contract=study.outcome.model_dump() if study.outcome else None,
+        outcome_contract={**study.outcome.model_dump(), "horizon_candles": study.outcome.candles_for(duration)} if study.outcome else None,
         estimate=estimate(query, artifact, study, cutoff),
         operational_effect=False,
         freshness=dict(
@@ -151,6 +151,10 @@ def analyze(raw, source, study, tf, cutoff, artifact=None, prior=None, index=Non
         result["estimate"].update(
             status="UNCONFIGURED", reasons=["OUTCOME_CONTRACT_REQUIRED"]
         )
+    if study.outcome and study.outcome.candles_for(duration) is None:
+        result["estimate"].update(status="UNSUPPORTED_HORIZON", probability=None, uncertainty=None, reasons=["HORIZON_NOT_DIVISIBLE"])
+    elif not study.validation:
+        result["estimate"]["reasons"].append("VALIDATION_POLICY_REQUIRED")
     if not query or not query.get("blocks"):
         result["reasons"].append("CANONICAL_FEATURES_OR_HISTORY_UNAVAILABLE")
     return index, result
@@ -214,6 +218,7 @@ async def process(request_id):
                 ),
                 study,
                 cutoff,
+                uid=job["user_id"],
             )
             previous = (
                 (
