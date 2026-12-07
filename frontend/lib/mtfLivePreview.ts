@@ -10,6 +10,12 @@ export interface PreviewEvent {
 
 const candleSeconds = {'1m':60, '5m':300, '15m':900, '1h':3600, '4h':14400, '1d':86400};
 
+export function needsPreviewRecovery(data: ChartData | null, now = Date.now()): boolean {
+  return !data || data.forming_preview?.delivery !== 'stream'
+    || !formingPreviewCurrent(data.forming_preview, data.analysis, now)
+    || !matchesTriggerCandle(data, data.forming_preview, now);
+}
+
 function matchesTriggerCandle(data: ChartData, preview: FormingPreview, now: number): boolean {
   // MTF_PREVIEW_CANDLE_BOOTSTRAP: progressive REST intentionally omits the
   // preview. Anchor the first event to the canonical chart's open candle.
@@ -57,6 +63,11 @@ export function retainLivePreview(previous: ChartData | null, next: ChartData, n
       || previous.forming_preview?.delivery !== 'stream' || previous.forming_preview.state !== 'AVAILABLE'
       || !formingPreviewCurrent(previous.forming_preview, next.analysis, now)
       || !matchesTriggerCandle(next, previous.forming_preview, now)) return next;
+  // A recovery response can finish after a newer stream event, or vice versa.
+  // Keep the freshest valid diagnostics, never overwrite them by transport alone.
+  if (next.forming_preview && formingPreviewCurrent(next.forming_preview, next.analysis, now)
+      && matchesTriggerCandle(next, next.forming_preview, now)
+      && Date.parse(next.forming_preview.observed_at_utc) >= Date.parse(previous.forming_preview.observed_at_utc)) return next;
   const frames = {...next.frames};
   for (const [tf, frame] of Object.entries(frames)) {
     const live = previous.frames[tf]?.candles.at(-1);

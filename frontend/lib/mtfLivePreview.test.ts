@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyLivePreview, retainLivePreview, type PreviewEvent } from './mtfLivePreview';
+import { applyLivePreview, retainLivePreview, needsPreviewRecovery, type PreviewEvent } from './mtfLivePreview';
 import type { ChartData, FormingPreview } from '../components/mtf/types';
 const open=Date.parse('2026-12-03T17:45:00Z'), now=open+30000;
 const candle={time:open/1000,open:10,high:12,low:9,close:11,volume:5,closed:false};
@@ -61,4 +61,24 @@ test('new candle and nondefault trigger timeframe bootstrap from current frames'
 test('unavailable live diagnostics invalidate the current preview',()=>{
  const unavailable={...event,preview:{...preview,state:'UNAVAILABLE' as const,diagnostics:null,reason:'PREVIEW_DATA_UNAVAILABLE'}};
  assert.equal(applyLivePreview(data,unavailable,now)!.forming_preview,unavailable.preview);
+});
+
+test('REST recovery is required on startup silence expiry and disconnection',()=>{
+ assert.equal(needsPreviewRecovery(null,now),true);
+ assert.equal(needsPreviewRecovery({...data,forming_preview:undefined},now),true);
+ assert.equal(needsPreviewRecovery(data,now),true); // REST continues until live delivery is valid.
+ const live=applyLivePreview(data,event,now)!;
+ assert.equal(needsPreviewRecovery(live,now),false);
+ assert.equal(needsPreviewRecovery(live,Date.parse(preview.valid_until)),true);
+ assert.equal(needsPreviewRecovery({...live,forming_preview:{...preview,state:'UNAVAILABLE',diagnostics:null}},now),true);
+});
+
+test('freshest valid preview wins when REST recovery races the live channel',()=>{
+ const live=applyLivePreview(data,event,now)!;
+ const recovered={...data,forming_preview:{...preview,delivery:undefined,observed_at_utc:new Date(now).toISOString()}};
+ assert.equal(retainLivePreview(live,recovered,now),recovered);
+ assert.equal(applyLivePreview(recovered,event,now),recovered); // Older stream must not rewind it.
+ const older={...recovered,forming_preview:{...recovered.forming_preview,observed_at_utc:new Date(now-2000).toISOString()}};
+ assert.equal(retainLivePreview(live,older,now).forming_preview,live.forming_preview);
+ assert.equal(recovered.analysis,data.analysis);
 });

@@ -26,7 +26,8 @@ import { MTFEntryContext } from '@/components/mtf/MTFEntryContext';
 import { MTFProfileScore } from '@/components/mtf/MTFProfileScore';
 import { assetProfileScore, profileScoreValue } from '@/lib/mtfProfileScore';
 import { MTFTriggerAudio } from '@/components/mtf/MTFTriggerAudio';
-import { applyLivePreview, retainLivePreview, type PreviewEvent } from '@/lib/mtfLivePreview';
+import { applyLivePreview, retainLivePreview, needsPreviewRecovery } from '@/lib/mtfLivePreview';
+import { connectMTFPreview } from '@/lib/mtfPreviewConnection';
 
 const initialPreferences: Preferences = { theme: 'dark', timezone: 'America/Sao_Paulo', sound: false, aligned_only: false };
 const statusOrder = { TRIGGERED: 0, ARMED: 1, WAIT: 2, NO_TRADE: 3 };
@@ -155,13 +156,14 @@ export default function MTFPage() {
       try {
         const query = new URLSearchParams({ watchlist_id: watchlist, symbol });
         if (activeProfile) query.set('profile_id', activeProfile);
-        if (progressive.enabled) query.set('include_preview','false');
+        query.set('include_preview', String(needsPreviewRecovery(dataRef.current)));
         if (dataRef.current?.cursor) query.set('since',dataRef.current.cursor);
-        const result = await apiFetch<ChartData>(`/mtf/chart?${query}`, { signal: controller.signal });
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout((cfg.live_processing?.request_timeout_seconds ?? cfg.poll_seconds * cfg.stale_tf_multiplier) * 1000)]);
+        const result = await apiFetch<ChartData>(`/mtf/chart?${query}`, { signal });
         if (controller.signal.aborted) return;
         const merged=retainLivePreview(dataRef.current, mergeChart(dataRef.current,result));
         dataRef.current=merged;setData(merged);setLoadedContext(key); setError('');setStale(false);setMembership('current');setEvaluationPending(false);failures=0;
-        const h = await apiFetch<{ items: HistoryItem[]; next_cursor: string | null }>(`/mtf/history?${new URLSearchParams({ watchlist_id: watchlist, symbol })}`, { signal: controller.signal });
+        const h = await apiFetch<{ items: HistoryItem[]; next_cursor: string | null }>(`/mtf/history?${new URLSearchParams({ watchlist_id: watchlist, symbol })}`, { signal });
         if (!controller.signal.aborted) { setHistory(h.items); setCursor(h.next_cursor); }
       } catch (e) { if (!controller.signal.aborted) {
         const state=await chartRemovalState(e,symbol,()=>apiFetch<{items:Asset[]}>(`/mtf/watchlist?watchlist_id=${encodeURIComponent(watchlist)}`,{signal:controller.signal}));
@@ -184,49 +186,32 @@ export default function MTFPage() {
   useEffect(() => {
     if (!cfg?.presentation || !watchlist || !symbol) return;
     const context = `${watchlist}:${symbol}:${activeProfile}:${JSON.stringify(cfg)}`;
-    const controller = new AbortController();
-    let socket: WebSocket | null = null;
-    let timer: ReturnType<typeof setTimeout>;
-    let failures = 0;
-    const invalidate = () => {
-      if (requestContext.current !== context || controller.signal.aborted) return;
-      const previous = dataRef.current;
-      if (previous?.forming_preview?.delivery === 'stream') {
-        const next = {...previous, forming_preview: {...previous.forming_preview,
-          state: 'UNAVAILABLE' as const, reason: 'STREAM_DISCONNECTED', diagnostics: null}};
+    return connectMTFPreview({
+      getUrl: async signal => (await apiFetch<{url: string}>('/mtf/stream-url', {signal})).url,
+      createSocket: url => new WebSocket(url),
+      authentication: () => ({token: localStorage.getItem('token'), symbol, watchlist_id: watchlist, profile_id: activeProfile || null}),
+      accept: event => {
+        if (requestContext.current !== context) return false;
+        const next = applyLivePreview(dataRef.current, event);
+        if (!next || next === dataRef.current) return false;
         dataRef.current = next; setData(next);
-      }
-    };
-    const retry = () => {
-      if (controller.signal.aborted) return;
-      invalidate();
-      timer = setTimeout(connect, Math.min(cfg.presentation!.retry_max_seconds,
-        cfg.presentation!.retry_initial_seconds * 2 ** failures++) * 1000);
-    };
-    const connect = async () => {
-      try {
-        const {url} = await apiFetch<{url: string}>('/mtf/stream-url', {signal: controller.signal});
-        if (controller.signal.aborted) return;
-        socket = new WebSocket(url);
-        socket.onopen = () => socket?.send(JSON.stringify({token: localStorage.getItem('token'),
-          symbol, watchlist_id: watchlist, profile_id: profile || null}));
-        socket.onmessage = e => {
-          if (controller.signal.aborted || requestContext.current !== context) return;
-          try {
-            const event = JSON.parse(e.data) as PreviewEvent | {type: 'resync'};
-            if (event.type === 'resync') { invalidate(); refreshChart.current?.(); return; }
-            if (event.type !== 'preview') return;
-            failures = 0;
-            const next = applyLivePreview(dataRef.current, event);
-            if (next && next !== dataRef.current) { dataRef.current = next; setData(next); }
-          } catch { invalidate(); }
-        };
-        socket.onerror = () => socket?.close();
-        socket.onclose = retry;
-      } catch { retry(); }
-    };
-    void connect();
-    return () => { controller.abort(); clearTimeout(timer); socket?.close(); };
+        return true;
+      },
+      recover: reason => {
+        if (requestContext.current !== context) return;
+        const previous = dataRef.current;
+        if (previous?.forming_preview?.delivery === 'stream') {
+          const next = {...previous, forming_preview: {...previous.forming_preview,
+            state: 'UNAVAILABLE' as const, reason, diagnostics: null}};
+          dataRef.current = next; setData(next);
+        }
+        refreshChart.current?.();
+      },
+      retryInitialMs: cfg.presentation.retry_initial_seconds * 1000,
+      retryMaxMs: cfg.presentation.retry_max_seconds * 1000,
+      silenceMs: cfg.poll_seconds * cfg.stale_tf_multiplier * 1000,
+      requestTimeoutMs: (cfg.live_processing?.request_timeout_seconds ?? cfg.poll_seconds * cfg.stale_tf_multiplier) * 1000,
+    });
   }, [cfg, watchlist, symbol, profile, activeProfile, refresh]);
 
   const monitor = async () => {

@@ -30,7 +30,7 @@ export function MTFTriggerReadiness({ analysis, preview, current, timezone = 'UT
   const now = Math.max(clock, Date.now());
   const diagnostic = preview?.diagnostics;
   if (!current || !formingPreviewCurrent(preview, analysis, now) || !preview || !diagnostic)
-    return <div className="mtf-readiness" role="status">Prévia do candle em formação indisponível ou vencida. Aguardando nova atualização; o sinal oficial continua dependendo do fechamento.</div>;
+    return <div className="mtf-readiness" role="status">Prévia do candle em formação indisponível ou vencida. {preview?.reason === 'STREAM_TIMEOUT' ? 'Atualização ao vivo sem resposta. ' : preview?.reason === 'STREAM_DISCONNECTED' ? 'Conexão ao vivo interrompida. ' : ''}Recuperação automática por consulta em andamento; o sinal oficial continua dependendo do fechamento.</div>;
   const time = (value: string | null) => value ? new Date(value).toLocaleTimeString('pt-BR', {timeZone: timezone}) : 'indisponível';
   const gates = diagnostic.checks.filter(row => row.role === 'required' || row.role === 'veto');
   const pending = gates.filter(row => !['PASS', 'DISABLED'].includes(row.state));
@@ -39,7 +39,7 @@ export function MTFTriggerReadiness({ analysis, preview, current, timezone = 'UT
   const confirmed = analysis.status === 'TRIGGERED';
   return <section className={`mtf-readiness tracking`} aria-label="Caminho até o gatilho">
     <div className="mtf-readiness-heading"><strong>{confirmed ? <CheckCircle2 size={16}/> : <Activity size={16}/>} Prévia · candle em formação</strong><span role="status">{pending.length ? `${blockers.length} pendentes · ${waiting.length} aguardando` : 'Prévia atendida — aguardando fechamento'}</span></div>
-    <p>Atualizado {time(preview.observed_at_utc)} · {preview.delivery === 'stream' ? 'Ao vivo · eventos da Gate.io' : 'Conectando ao vivo · consulta de recuperação'} · fechamento previsto {time(preview.candle_close_at_utc)}. {confirmed ? 'Gatilho oficial confirmado no candle anterior.' : 'Confirmação oficial somente no fechamento.'}</p>
+    <p>Atualizado {time(preview.observed_at_utc)} · {preview.delivery === 'stream' ? 'Ao vivo · eventos da Gate.io' : 'Atualização por consulta · reconexão ao vivo automática'} · fechamento previsto {time(preview.candle_close_at_utc)}. {confirmed ? 'Gatilho oficial confirmado no candle anterior.' : 'Confirmação oficial somente no fechamento.'}</p>
     <p>Indicadores do candle aberto podem mudar. Pivôs e tendência do BTC permanecem confirmados; capital e fluxo mantêm o horário de sua fonte.</p>
     {blockers.map(row => <Condition key={row.id} row={row}/>)}
 
