@@ -18,17 +18,18 @@ function Condition({ row }: { row: TriggerCheck }) {
   </div>;
 }
 
-export function MTFTriggerReadiness({ analysis, preview, current, timezone = 'UTC', now = Date.now }: { analysis: Analysis; preview?: FormingPreview; current: boolean; timezone?: string; now?: () => number }) {
-  const [clock, setClock] = useState(now);
+export function MTFTriggerReadiness({ analysis, preview, current, timezone = 'UTC', now: readNow = Date.now }: { analysis: Analysis; preview?: FormingPreview; current: boolean; timezone?: string; now?: () => number }) {
+  const [clock, setClock] = useState(readNow);
   useEffect(() => {
-    setClock(now());
+    setClock(readNow());
     const expires = Date.parse(preview?.valid_until ?? '');
-    if (!Number.isFinite(expires) || expires <= now()) return;
-    const timer = setTimeout(() => setClock(now()), expires - now());
+    if (!Number.isFinite(expires) || expires <= readNow()) return;
+    const timer = setTimeout(() => setClock(readNow()), expires - readNow());
     return () => clearTimeout(timer);
-  }, [preview?.valid_until, now]);
+  }, [preview?.valid_until, readNow]);
+  const now = clock;
   const diagnostic = preview?.diagnostics;
-  if (!current || !formingPreviewCurrent(preview, analysis, clock) || !preview || !diagnostic)
+  if (!current || !formingPreviewCurrent(preview, analysis, now) || !preview || !diagnostic)
     return <div className="mtf-readiness" role="status">Prévia do candle em formação indisponível ou vencida. {preview?.reason === 'STREAM_TIMEOUT' ? 'Atualização ao vivo sem resposta. ' : preview?.reason === 'STREAM_DISCONNECTED' ? 'Conexão ao vivo interrompida. ' : ''}Recuperação automática por consulta em andamento; o sinal oficial continua dependendo do fechamento.</div>;
   const time = (value: string | null) => value ? new Date(value).toLocaleTimeString('pt-BR', {timeZone: timezone}) : 'indisponível';
   const gates = diagnostic.checks.filter(row => row.role === 'required' || row.role === 'veto');
