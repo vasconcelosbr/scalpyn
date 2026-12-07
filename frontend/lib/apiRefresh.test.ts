@@ -13,8 +13,10 @@ test('refresh is single-flight, bounded and never resurrects a logged-out sessio
     return (init?.headers as Record<string,string>).Authorization==='Bearer new'?Response.json({ok:true}):new Response('',{status:401});
   };
   try {
-    const results=await Promise.all([apiFetch('/mtf/chart'),apiFetch('/mtf/watchlist')]);
+    const observedStatuses:number[]=[];
+    const results=await Promise.all([apiFetch('/mtf/chart',{},'json',response=>observedStatuses.push(response.status)),apiFetch('/mtf/watchlist')]);
     assert.deepEqual(results,[{ok:true},{ok:true}]);assert.equal(refreshCalls,1);
+    assert.deepEqual(observedStatuses,[200]); // Observe only the final successful response after auth renewal.
     store.set('token','old');
     globalThis.fetch=async(input)=>String(input).endsWith('/auth/refresh')?new Response('',{status:503}):new Response('',{status:401});
     await assert.rejects(()=>apiFetch('/mtf/chart'),/503/);assert.equal(store.get('token'),'old');

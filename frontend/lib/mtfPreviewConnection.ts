@@ -12,6 +12,7 @@ interface PreviewConnectionOptions {
   retryMaxMs: number;
   silenceMs: number;
   requestTimeoutMs: number;
+  now?: () => number;
 }
 
 // MTF_PREVIEW_AUTO_RECOVERY: only accepted, current diagnostics renew the
@@ -72,7 +73,7 @@ export function connectMTFPreview(options: PreviewConnectionOptions): () => void
           const accepted = options.accept(event);
           if (accepted && event.preview.state === 'AVAILABLE') {
             failures = 0;
-            watch(Math.min(options.silenceMs, Date.parse(event.preview.valid_until) - Date.now()), 'STREAM_TIMEOUT');
+            watch(Math.min(options.silenceMs, Date.parse(event.preview.valid_until) - (options.now ?? Date.now)()), 'STREAM_TIMEOUT');
           } else if (accepted) {
             fail(event.preview.reason ?? 'PREVIEW_DATA_UNAVAILABLE');
           }
