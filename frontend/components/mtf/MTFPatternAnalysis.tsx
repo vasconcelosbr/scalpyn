@@ -563,10 +563,10 @@ export default function MTFPatternAnalysis({
                       </p>
                       <p>
                         {active.events
-                          .map((e) => `${e.kind} · ${date(e.at)}`)
+                          .map((e) => `${studyReason(e.kind)} · ${date(e.at)}`)
                           .join(" / ") || "Aguardando evento confirmado"}
                       </p>
-                      {active.missing_conditions.length>0&&<p className="mtf-warning">Falta confirmar: {active.missing_conditions.map(studyReason).join(' · ')}</p>}
+                      {active.state==='FORMING'&&active.missing_conditions.length>0&&<p className="mtf-warning">Falta confirmar: {active.missing_conditions.map(studyReason).join(' · ')}</p>}
                       <small>Confirmação da formação não aprova uma entrada. Consulte ARMADO, GATILHO, SCORE e VETOS.</small>
                       <details>
                         <summary>Critérios e evidências</summary>

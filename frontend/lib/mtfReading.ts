@@ -15,7 +15,7 @@ export function readingStages(a: Analysis | null | undefined, now: number, score
   const live = currentReading(a, now);
   const stage = (label: string, id: string): ReadingStage => {
     const row = live ? a.trigger_diagnostics!.checks.find(c => c.id === id) : undefined;
-    return { label, state: row?.state ?? 'UNAVAILABLE', reason: row?.note ?? (live ? 'Condição não registrada nesta avaliação.' : 'Aguardando avaliação atual válida.') };
+    return { label, state: row?.state ?? 'UNAVAILABLE', reason: row?.note ?? (row ? row.state === 'PASS' ? 'Condições do grupo atendidas.' : 'Consulte as condições do grupo no resumo.' : live ? 'Condição não registrada nesta avaliação.' : 'Aguardando avaliação atual válida.') };
   };
   const s = score ?? (live ? a.score : undefined);
   const hasScore = profileScoreValue(s, now) != null && typeof s?.gate_passed === 'boolean';

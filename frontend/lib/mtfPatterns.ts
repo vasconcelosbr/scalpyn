@@ -124,6 +124,13 @@ export const studyStates: Record<string, string> = {
   RUNNING: "Processando pesquisa",
 };
 export const studyReasons: Record<string, string> = {
+  CLOSED_BREAKOUT: "Rompimento confirmado no fechamento",
+  OPPOSITE_BREAKOUT: "Rompimento na direção oposta",
+  INVALIDATION: "Invalidação da formação",
+  BREAKOUT: "Rompimento confirmado",
+  FALSE_BREAKOUT: "Falso rompimento",
+  RETEST: "Reteste observado",
+  PULLBACK: "Retração observada",
   HORIZON_NOT_DIVISIBLE: "Este período não permite avaliar exatamente o horizonte de uma hora. Selecione um período menor ou igual que divida uma hora.",
   RESEARCH_SERVICE_DISABLED: "Pesquisa ainda desativada no servidor.",
   RESEARCH_INFRASTRUCTURE_REQUIRED:

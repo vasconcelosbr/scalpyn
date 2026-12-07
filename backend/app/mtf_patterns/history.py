@@ -1,7 +1,7 @@
 """Bounded, explicit research-only history preparation. Never writes operational OHLCV.
 
 Run on the isolated research service: python -m app.mtf_patterns.history
-  --user UUID --symbol BTC_USDT --timeframe 1h --copy-strategy-outcome
+  --user UUID --symbol BTC_USDT --timeframe 1h
 Gate range semantics: https://www.gate.com/docs/developers/apiv4/en/spot/
 """
 import argparse
@@ -14,10 +14,10 @@ import httpx
 from sqlalchemy import text
 from app.schemas.mtf_rules import DURATIONS
 from app.services.config_service import config_service
-from app.services.mtf_chart_service import load_config, watchlist_options, display_members
+from app.schemas.mtf_chart import MTFChartConfig
 from app.services.profile_runtime_config import canonical_hash
 from app.utils.gate_market_data import parse_gate_spot_candle
-from .config import StudyConfig, OutcomeConfig
+from .config import StudyConfig
 from .features import clean_series
 from .repository import sessions, encoded
 from .storage import ArtifactStore
@@ -42,33 +42,30 @@ async def history_manifests(db, uid, symbol, cutoff):
     return [dict(r) for r in rows.mappings()]
 
 
-async def prepare(uid, symbol, tf, copy_outcome=False):
+def validate_admission(admitted, study, now):
+    if not admitted or admitted["cutoff"] > now or now-admitted["cutoff"] > study.processing.request_deadline_seconds:
+        raise ValueError("FRESH_AUTHORIZED_STUDY_REQUEST_REQUIRED")
+    if canonical_hash(StudyConfig.model_validate(admitted["study"]).model_dump()) != canonical_hash(study.model_dump()):
+        raise ValueError("STUDY_CHANGED")
+    if not study.enabled:
+        raise ValueError("STUDY_DISABLED")
+
+
+async def prepare(uid, symbol, tf):
     engine, Session = sessions()
     started = time.monotonic()
     try:
         async with Session() as db:
-            # Keep an explicit owner and authorized membership even for the operator CLI.
-            choices = await watchlist_options(db, uid)
-            allowed = False
-            for choice in choices:
-                if any(m["symbol"] == symbol for m in await display_members(db, uid, choice["id"])):
-                    allowed = True
-                    break
-            if not allowed:
-                raise ValueError("SYMBOL_NOT_IN_AUTHORIZED_WATCHLIST")
+            # The API already authorized membership when admitting this frozen request.
+            # Research credentials deliberately cannot read operational watchlist tables.
             study = StudyConfig.model_validate(await config_service.get_config(db, "mtf_pattern_analysis", uid))
-            source = await load_config(db, uid)
+            admitted = (await db.execute(text("""SELECT study,source_config,cutoff FROM mtf_pattern_requests
+                WHERE user_id=:uid AND symbol=:symbol AND timeframe=:tf AND status!='CANCELLED'
+                ORDER BY requested_at DESC LIMIT 1"""),dict(uid=uid,symbol=symbol,tf=tf))).mappings().first()
+            validate_admission(admitted,study,time.time())
+            source = MTFChartConfig.model_validate(admitted["source_config"])
             if tf not in study.timeframes:
                 raise ValueError("STUDY_TIMEFRAME_NOT_CONFIGURED")
-            if copy_outcome:
-                sizing = source.stop_sizing
-                if not sizing or not sizing.enabled or 3600 % DURATIONS[tf]:
-                    raise ValueError("STRATEGY_SIZING_OR_EXACT_HOUR_REQUIRED")
-                study.outcome = OutcomeConfig(target_pct=sizing.target_pct,stop_pct=sizing.target_pct/sizing.gross_rr,
-                    horizon_candles=3600//DURATIONS[tf],horizon_seconds=3600)
-                await config_service.update_config(db,"mtf_pattern_analysis",uid,study.model_dump(),uid,
-                    change_description="Freeze strategy sizing into independent one-hour observational study")
-                await db.commit()
             frozen = canonical_hash(study.model_dump())
         store = ArtifactStore()
         cutoff = int(time.time())
@@ -131,6 +128,5 @@ if __name__ == "__main__":
     parser.add_argument("--user",type=UUID,required=True)
     parser.add_argument("--symbol",required=True)
     parser.add_argument("--timeframe",choices=list(DURATIONS),required=True)
-    parser.add_argument("--copy-strategy-outcome",action="store_true")
     args=parser.parse_args()
-    asyncio.run(prepare(args.user,args.symbol,args.timeframe,args.copy_strategy_outcome))
+    asyncio.run(prepare(args.user,args.symbol,args.timeframe))

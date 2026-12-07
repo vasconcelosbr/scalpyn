@@ -36,7 +36,7 @@
           "path": "backend/app/mtf_patterns/history.py",
           "contains_all": [
             "merge_history",
-            "SYMBOL_NOT_IN_AUTHORIZED_WATCHLIST",
+            "FRESH_AUTHORIZED_STUDY_REQUEST_REQUIRED",
             "HISTORY_REQUEST_BUDGET_EXCEEDED"
           ]
         },

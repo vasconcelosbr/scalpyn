@@ -12,7 +12,7 @@ A política `validation` continua obrigatória para calibrar. O formulário exp�
 
 ## Preparação de histórico
 
-No serviço isolado de pesquisa, executar `python -m app.mtf_patterns.history --user UUID --symbol BTC_USDT --timeframe 1h --copy-strategy-outcome` prepara apenas o ativo autorizado. A cópia do contrato é explícita e usa o serviço de configuração. A rotina consulta candles nativos fechados e respeita `history_preparation` e `processing.max_candles` da configuração do estudo. O contrato da API está documentado em https://www.gate.com/docs/developers/apiv4/en/spot/ .
+No serviço isolado de pesquisa, executar `python -m app.mtf_patterns.history --user UUID --symbol BTC_USDT --timeframe 1h` prepara apenas o ativo autorizado. Primeiro copie o contrato, valide e salve pelo formulário autenticado; depois atualize a pesquisa para registrar a autorização da API. A preparação exige essa solicitação recente com configuração compatível. O serviço de pesquisa mantém suas permissões restritas, sem acesso às watchlists operacionais. A rotina consulta candles nativos fechados e respeita `history_preparation` e `processing.max_candles` da configuração do estudo. O contrato da API está documentado em https://www.gate.com/docs/developers/apiv4/en/spot/ .
 
 Artefatos privados e manifests ficam em `mtf_pattern_datasets`; nenhuma tabela OHLCV operacional é escrita. A leitura canônica vence conflitos. Horário real de ingestão, contrato de captura, lacunas e proveniência ficam preservados. Uma importação posterior não pode aparecer numa consulta anterior. A identidade das solicitações inclui os artefatos disponíveis; cobertura é consultável no painel.
 
