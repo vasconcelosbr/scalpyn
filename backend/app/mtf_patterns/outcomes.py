@@ -51,13 +51,16 @@ def barrier(c, target, stop):
 def outcome(entry, candles, duration, contract, cutoff, finer=None):
     if contract is None:
         return dict(state="UNCONFIGURED", success=None)
+    horizon = contract.candles_for(duration)
+    if horizon is None:
+        return dict(state="UNSUPPORTED_HORIZON", success=None)
     reference = entry["candles"][-1]["close"]
     target = reference * (1 + contract.target_pct / 100)
     stop = reference * (1 - contract.stop_pct / 100)
     starts = [c["time"] for c in candles]
     start = bisect_left(starts, entry["end"])
-    future = candles[start : start + contract.horizon_candles]
-    end = entry["end"] + contract.horizon_candles * duration
+    future = candles[start : start + horizon]
+    end = entry["end"] + horizon * duration
     base = dict(
         reference=reference,
         target=target,
@@ -69,7 +72,7 @@ def outcome(entry, candles, duration, contract, cutoff, finer=None):
     )
     if (
         end > cutoff
-        or len(future) != contract.horizon_candles
+        or len(future) != horizon
         or any(
             c["time"] != entry["end"] + j * duration or not c.get("is_closed")
             for j, c in enumerate(future)

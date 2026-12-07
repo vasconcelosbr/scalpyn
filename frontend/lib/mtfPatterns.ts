@@ -55,6 +55,7 @@ export type PatternSnapshot = {
     target_pct: number;
     stop_pct: number;
     horizon_candles: number;
+    horizon_seconds?: number | null;
   } | null;
   estimate: {
     status: string;
@@ -103,6 +104,7 @@ export const formationLabels: Record<string, string> = {
 };
 export const studyStates: Record<string, string> = {
   READY: "Disponível",
+  UNSUPPORTED_HORIZON: "Horizonte incompatível com este período",
   FORMING: "Em formação",
   CONFIRMED: "Confirmada",
   INVALIDATED: "Invalidada",
@@ -122,6 +124,7 @@ export const studyStates: Record<string, string> = {
   RUNNING: "Processando pesquisa",
 };
 export const studyReasons: Record<string, string> = {
+  HORIZON_NOT_DIVISIBLE: "Este período não permite avaliar exatamente o horizonte de uma hora. Selecione um período menor ou igual que divida uma hora.",
   RESEARCH_SERVICE_DISABLED: "Pesquisa ainda desativada no servidor.",
   RESEARCH_INFRASTRUCTURE_REQUIRED:
     "Infraestrutura de pesquisa ainda não disponível.",

@@ -83,6 +83,17 @@ class OutcomeConfig(Strict):
     target_pct: float = Field(gt=0, lt=100)
     stop_pct: float = Field(gt=0, lt=100)
     horizon_candles: int = Field(ge=1, le=500)
+    # Optional elapsed-time contract. Existing candle-based studies remain compatible.
+    horizon_seconds: int | None = Field(default=None, ge=1)
+
+    def candles_for(self, duration: int) -> int | None:
+        if self.horizon_seconds is None:
+            return self.horizon_candles
+        if duration <= 0 or self.horizon_seconds % duration:
+            return None
+        count = self.horizon_seconds // duration
+        return count if 1 <= count <= 500 else None
+
     ambiguity_policy: Literal["CONSERVATIVE_NOT_SUCCESS"] = "CONSERVATIVE_NOT_SUCCESS"
     costs_included: Literal[False] = False
 
@@ -129,6 +140,13 @@ class ProcessingConfig(Strict):
     retention_days: int = Field(default=30, ge=1, le=365)
 
 
+class HistoryPreparationConfig(Strict):
+    page_points: int = Field(default=1000, ge=1, le=1000)
+    max_requests: int = Field(default=120, ge=1, le=1000)
+    pause_seconds: float = Field(default=1, ge=0.1, le=60)
+    timeout_seconds: int = Field(default=30, ge=1, le=120)
+
+
 class StudyConfig(Strict):
     version: Literal["mtf_patterns_v1"] = VERSION
     enabled: bool = False
@@ -148,6 +166,7 @@ class StudyConfig(Strict):
     outcome: OutcomeConfig | None = None
     validation: ValidationPolicy | None = None
     processing: ProcessingConfig = Field(default_factory=ProcessingConfig)
+    history_preparation: HistoryPreparationConfig = Field(default_factory=HistoryPreparationConfig)
     operational_effect: Literal[False] = False
 
     @model_validator(mode="after")

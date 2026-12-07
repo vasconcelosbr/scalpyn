@@ -1,3 +1,4 @@
+import { pendingDependency } from '@/lib/mtfReading';
 import { CheckCircle2, CircleAlert, CirclePause } from 'lucide-react';
 import { diagnosticTitle, patternLabels, statusLabels, type Analysis, type DiagnosticContext, type DiagnosticState, type TriggerCheck } from './types';
 import { CheckDetails, checkSummary, conditionText, diagnosticValue } from './MTFCheckDetails';
@@ -42,7 +43,7 @@ export function MTFTriggerDiagnostics({analysis, symbol, date, pending}: {
   const waiting = required.filter(c => c.state === 'WAITING');
   const complete = required.filter(c => ['PASS', 'DISABLED'].includes(c.state));
   const score = diagnostic?.checks.filter(c => c.role === 'score') ?? [];
-  const renderCheck = (row:TriggerCheck) => <Check key={row.id} row={row} checks={diagnostic?.checks ?? []} date={date} context={diagnostic?.explanation_context}/>;
+  const renderCheck = (row:TriggerCheck) => <Check key={row.id} row={analysis && pendingDependency(row,analysis)?{...row,note:pendingDependency(row,analysis)}:row} checks={diagnostic?.checks ?? []} date={date} context={diagnostic?.explanation_context}/>;
   return <section className="mtf-card mtf-trigger-diagnostics" aria-label="O que falta para o gatilho">
     <div className="mtf-card-title"><strong>O que falta para o GATILHO</strong></div>
     <div className="mtf-panel-body">

@@ -1,5 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { oneHourOutcome } from "@/lib/mtfStudyHorizon";
+import type { MTFConfig } from "./types";
+function ReadingSlot({target,children}:{target?:HTMLElement|null;children:ReactNode}) {return target?createPortal(children,target):children;}
 import { apiFetch } from "@/lib/api";
 import {
   compatibleSnapshot,
@@ -108,6 +112,9 @@ export default function MTFPatternAnalysis({
   watchlist,
   closedAt,
   asOf,
+  now = Date.now,
+  summaryTarget,
+  strategySizing,
   onOverlay,
 }: {
   symbol: string;
@@ -115,6 +122,9 @@ export default function MTFPatternAnalysis({
   watchlist: string;
   closedAt: number | null;
   asOf?: number;
+  now?: () => number;
+  summaryTarget?: HTMLElement|null;
+  strategySizing?: MTFConfig["stop_sizing"];
   onOverlay: (overlay: PatternOverlay | null) => void;
 }) {
   const [boot, setBoot] = useState<Bootstrap | null>(null),
@@ -136,7 +146,7 @@ export default function MTFPatternAnalysis({
     [matchOpen, setMatchOpen] = useState(false),
     [matchError, setMatchError] = useState(""),
     [offset, setOffset] = useState(0),
-    [clock, setClock] = useState(() => Date.now() / 1000);
+    [clock, setClock] = useState(() => now() / 1000);
   useEffect(() => {
     const c = new AbortController();
     apiFetch<Bootstrap>(`${endpoint}/bootstrap`, { signal: c.signal })
@@ -151,6 +161,8 @@ export default function MTFPatternAnalysis({
     return () => c.abort();
   }, [revision]);
   const cfg = boot?.config;
+  const [historyCoverage,setHistoryCoverage]=useState<{timeframe:string;accepted:number;expected:number;gaps:number;status:string;ingested_at:number}[]|null>(null);
+  useEffect(()=>{const controller=new AbortController();setHistoryCoverage(null);apiFetch<{frames:NonNullable<typeof historyCoverage>}>(`${endpoint}/history?symbol=${encodeURIComponent(symbol)}`,{signal:controller.signal}).then(v=>{if(!controller.signal.aborted)setHistoryCoverage(v.frames);}).catch(()=>{if(!controller.signal.aborted)setHistoryCoverage(null);});return()=>controller.abort();},[symbol,revision,request]);
   useEffect(() => {
     const c = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -228,13 +240,13 @@ export default function MTFPatternAnalysis({
     };
   }, [boot, cfg, symbol, timeframe, watchlist, closedAt, asOf, request, kind]);
   useEffect(() => {
-    setClock(Date.now() / 1000);
+    setClock(now() / 1000);
     if (snapshot?.freshness.valid_until == null) return;
-    const wait = snapshot.freshness.valid_until * 1000 - Date.now();
+    const wait = snapshot.freshness.valid_until * 1000 - now();
     if (wait <= 0) return;
-    const timer = setTimeout(() => setClock(Date.now() / 1000), wait + 1);
+    const timer = setTimeout(() => setClock(now() / 1000), wait + 1);
     return () => clearTimeout(timer);
-  }, [snapshot]);
+  }, [snapshot, now]);
   const fresh =
     !!snapshot &&
     snapshot.freshness.valid_until != null &&
@@ -367,6 +379,7 @@ export default function MTFPatternAnalysis({
           {error}
         </p>
       )}
+      {cfg?.enabled && (!cfg.outcome || !cfg.validation) && <p className="mtf-warning">Probabilidade indisponível: {!cfg.outcome?'falta definir o alvo, o stop e o horizonte. ':''}{!cfg.validation?'Falta definir a política de aprovação da calibração. Nenhum critério é preenchido automaticamente.':''}</p>}
       {editing && (
         <div className="mtf-pattern-editor">
           <p>
@@ -387,6 +400,8 @@ export default function MTFPatternAnalysis({
               </label>
               <fieldset>
                 <legend>Contrato do estudo de preço</legend>
+                <button disabled={!oneHourOutcome(strategySizing,timeframe)} onClick={()=>{const outcome=oneHourOutcome(strategySizing,timeframe);if(outcome)editField({outcome});}}>Copiar alvo e stop da estratégia · horizonte de uma hora</button>
+                <small>{oneHourOutcome(strategySizing,timeframe)?'Cria uma cópia independente. Alterações futuras da estratégia exigem nova revisão e calibração.':'O dimensionamento da estratégia precisa estar ativo, e o período deve dividir exatamente uma hora.'}</small>
                 {(
                   [
                     ["target_pct", "Alvo (%)"],
@@ -414,6 +429,7 @@ export default function MTFPatternAnalysis({
                   Aplicar contrato à proposta
                 </button>
               </fieldset>
+              <fieldset><legend>Política de aprovação</legend><p>Preencha todos os critérios antes de calibrar. Os limites aceitos aparecem em “Campos aceitos e limites”.</p>{Object.entries(((boot?.schema?.$defs as Record<string,{properties?:Record<string,unknown>}>)?.ValidationPolicy?.properties)??{}).map(([field])=><label key={field}>{field}<input type="number" step="any" value={parsedDraft.validation?.[field]??''} onChange={e=>{const next={...parsedDraft.validation};if(e.target.value==='')delete next[field];else next[field]=Number(e.target.value);editField({validation:next});}}/></label>)}</fieldset>
               <fieldset>
                 <legend>Famílias de formações</legend>
                 {Object.entries(formationLabels).map(([key, label]) => (
@@ -495,6 +511,8 @@ export default function MTFPatternAnalysis({
           )}
         </div>
       )}
+      <details><summary>Cobertura do histórico de pesquisa</summary>{historyCoverage===null?<p>Consulta de cobertura indisponível.</p>:historyCoverage.length?historyCoverage.map(f=><p key={f.timeframe}>{f.timeframe.toUpperCase()} · {f.accepted} de {f.expected} candles · {f.gaps} lacunas · {studyStates[f.status]??f.status}<small>Capturado em {date(f.ingested_at)}. Complemento exclusivo da pesquisa; coleta operacional preservada.</small></p>):<p>Histórico complementar ainda não preparado para este ativo.</p>}</details>
+      {!snapshot&&<ReadingSlot target={summaryTarget}><div className="mtf-pattern-grid"><article><h3>Leitura da formação</h3><p>{error||(!cfg?.enabled?'Estudo não habilitado.':studyStates[status]??'Aguardando pesquisa do candle fechado.')}</p></article><article><h3>Probabilidade estimada</h3><strong className="mtf-pattern-probability">—</strong><p>{!cfg?.outcome?'Alvo, stop e horizonte não definidos.':!cfg.validation?'Política de aprovação ainda não definida.':'Aguardando modelo aprovado e dados atuais.'}</p></article></div></ReadingSlot>}
       {report != null && (
         <details open>
           <summary>Resultado da calibração</summary>
@@ -513,7 +531,7 @@ export default function MTFPatternAnalysis({
               : "indisponível"}{" "}
             · {studyStates[snapshot.status] ?? snapshot.status}
           </p>
-          <div className="mtf-pattern-grid">
+          <ReadingSlot target={summaryTarget}><div className="mtf-pattern-grid">
             <article>
               <h3>Leitura da formação</h3>
               {snapshot.formations.length ? (
@@ -548,6 +566,8 @@ export default function MTFPatternAnalysis({
                           .map((e) => `${e.kind} · ${date(e.at)}`)
                           .join(" / ") || "Aguardando evento confirmado"}
                       </p>
+                      {active.missing_conditions.length>0&&<p className="mtf-warning">Falta confirmar: {active.missing_conditions.map(studyReason).join(' · ')}</p>}
+                      <small>Confirmação da formação não aprova uma entrada. Consulte ARMADO, GATILHO, SCORE e VETOS.</small>
                       <details>
                         <summary>Critérios e evidências</summary>
                         <pre>
@@ -570,7 +590,7 @@ export default function MTFPatternAnalysis({
               )}
             </article>
             <article>
-              <h3>Probabilidade calibrada</h3>
+              <h3>Probabilidade estimada</h3>
               <small>
                 Estimativa da janela atual. A seleção de outra figura não altera
                 o estudo.
@@ -607,7 +627,7 @@ export default function MTFPatternAnalysis({
                 <p>
                   Alvo +{snapshot.outcome_contract.target_pct}% · Stop −
                   {snapshot.outcome_contract.stop_pct}% · Horizonte{" "}
-                  {snapshot.outcome_contract.horizon_candles} candles.
+                  {snapshot.outcome_contract.horizon_seconds ? `${snapshot.outcome_contract.horizon_seconds / 3600} hora(s) após o fechamento` : `${snapshot.outcome_contract.horizon_candles} candles`}.
                   Referência: fechamento; sem custos ou simulação de execução.
                 </p>
               ) : (
@@ -615,7 +635,7 @@ export default function MTFPatternAnalysis({
               )}
               <p>{snapshot.estimate.reasons.map(studyReason).join(" ")}</p>
             </article>
-          </div>
+          </div></ReadingSlot>
           <article>
             <h3>Correspondência histórica</h3>
             <p>

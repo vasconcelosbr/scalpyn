@@ -27,7 +27,11 @@ def encoded(value):
     return json.dumps(value, allow_nan=False, default=str)
 
 
-async def load_candles(db, symbol, timeframes, study, cutoff):
+async def load_candles(db, symbol, timeframes, study, cutoff, uid=None):
+    import asyncio
+    from .history import history_manifests, merge_history
+    from .storage import ArtifactStore
+    manifests = {r["manifest"]["timeframe"]: r for r in await history_manifests(db,uid,symbol,cutoff)} if uid else {}
     raw = {}
     for tf in timeframes:
         days = (
@@ -67,6 +71,9 @@ async def load_candles(db, symbol, timeframes, study, cutoff):
             }
             for r in reversed(rows)
         ]
+        if tf in manifests:
+            frozen = await asyncio.to_thread(ArtifactStore().get, manifests[tf]["artifact_key"])
+            raw[tf] = merge_history(raw[tf], frozen["candles"], DURATIONS[tf], cutoff, cutoff-days*86400, study.processing.max_candles)
     return raw
 
 
