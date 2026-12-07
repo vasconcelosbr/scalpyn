@@ -264,7 +264,7 @@ export default function MTFPage() {
       </div>
       <div className="mtf-header-tools"><span className="mtf-shadow"><ShieldCheck size={13}/> SHADOW</span><button aria-label="Alternar tema do ambiente MTF" title="Tema do ambiente MTF" onClick={() => preference({ theme: prefs.theme === 'dark' ? 'light' : 'dark' })}>{prefs.theme === 'dark' ? <Sun size={17}/> : <Moon size={17}/>}</button><button aria-label="Tela cheia" onClick={() => setFull(!full)}>{full ? <X size={17}/> : <Maximize2 size={17}/>}</button><button aria-label="Configurar análise MTF" onClick={() => setConfigOpen(true)}><Settings2 size={17}/></button></div>
     </header>
-    <MTFStructurePanel analysis={analysis} context={data?.structure_context} variant="header" precision={data?.price_format?.precision} timezone={prefs.timezone}/>
+    <details className="mtf-structural-detail"><summary>Contexto estrutural detalhado</summary><MTFStructurePanel analysis={analysis} context={data?.structure_context} variant="header" precision={data?.price_format?.precision} timezone={prefs.timezone}/></details>
     <div className="mtf-context-bar">
       <div><small>{(analysis?.stage_timeframes?.zone ?? '1h').toUpperCase()} · ZONA</small><strong>{analysis?.zone_1h ? analysis.zone_1h.in_zone ? 'No suporte' : `${number(analysis.zone_1h.distance_atr,2)} ATR` : 'Aguardando zona'}</strong></div>
       <div><small>{(analysis?.stage_timeframes?.trigger ?? '5m').toUpperCase()} · GATILHO</small><strong>{analysis?.trigger_5m ? patternLabels[analysis.trigger_5m.pattern] : analysis?.stage_results?.trigger ? 'Regra JSON atendida' : 'Sem gatilho'} {analysis?.trigger_5m?.volume_ratio != null && <em>· {number(analysis.trigger_5m.volume_ratio,1)}× vol</em>}</strong></div>

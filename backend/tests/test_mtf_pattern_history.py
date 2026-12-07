@@ -1,6 +1,7 @@
 """Research history and elapsed horizon contracts, using synthetic data only."""
 from app.mtf_patterns.config import OutcomeConfig, StudyConfig
-from app.mtf_patterns.history import merge_history
+import pytest
+from app.mtf_patterns.history import merge_history, validate_admission
 from app.mtf_patterns.outcomes import outcome
 
 
@@ -40,3 +41,15 @@ def test_history_import_cannot_leak_into_earlier_cutoff_or_override_canonical():
 def test_invalid_and_duplicate_import_rows_remain_unavailable():
     bad={**candle(60), 'low':-1}
     assert merge_history([],[candle(0),candle(0),bad],60,2000,0,10)==[]
+
+
+def test_preparation_requires_fresh_api_admission_with_current_study():
+    study=StudyConfig(enabled=True)
+    admission=dict(study=study.model_dump(),cutoff=1000)
+    validate_admission(admission,study,1001)
+    for missing_or_old in (None,{**admission,'cutoff':0},{**admission,'cutoff':2000}):
+        with pytest.raises(ValueError,match='FRESH_AUTHORIZED'):
+            validate_admission(missing_or_old,study,1001)
+    study.processing.max_windows+=1
+    with pytest.raises(ValueError,match='STUDY_CHANGED'):
+        validate_admission(admission,study,1001)
