@@ -6,6 +6,7 @@ export function currentReading(a: Analysis | null | undefined, now: number): a i
   const d = a?.trigger_diagnostics;
   if (!a || !d || d.config_hash !== a.config_hash || d.status !== a.status ||
     a.vetoes.some(v => ['EVALUATION_STALE', 'CONFIG_CHANGED'].includes(v))) return false;
+  if (a.entry_candidate && (a.entry_candidate.config_hash !== a.config_hash || a.entry_candidate.evaluated_at !== a.evaluated_at_utc)) return false;
   const validity = d.checks.find(c => c.id === 'evaluation_current');
   const expires = Date.parse(a.entry_candidate?.valid_until ?? a.signal_contract?.expires_at ?? '');
   return validity?.state === 'PASS' && Number.isFinite(expires) && now < expires;
@@ -35,10 +36,10 @@ export function pendingDependency(row: TriggerCheck, a: Analysis): string | null
 }
 export type ReadingZone = Zone & { timeframe: string; origin: 'chart' | 'strategy' | 'both'; drawAt?: number };
 export function readingZones(frames: Record<string, Frame>, chartTf: string, zoneTf: string | undefined, cutoff: number): { timeframe: string; origin: ReadingZone['origin']; support?: ReadingZone; resistance?: ReadingZone; reason?: string }[] {
+  const reference = frames[chartTf]?.candles.filter(c=>c.closed && c.time<=cutoff).at(-1)?.close;
   return [...new Set([chartTf, ...(zoneTf ? [zoneTf] : [])])].map(timeframe => {
     const origin = timeframe === chartTf ? timeframe === zoneTf ? 'both' : 'chart' : 'strategy';
     const frame = frames[timeframe];
-    const reference = frame?.candles.filter(c => c.closed && c.time <= cutoff).at(-1)?.close;
     if (!frame || frame.stale || frame.error || reference == null) return { timeframe, origin, reason: 'Histórico atual indisponível neste período.' };
     const valid = (frame.zones ?? []).filter(z => z.available_at <= cutoff && Number.isFinite(z.low) && Number.isFinite(z.high) && z.low > 0 && z.high >= z.low);
     const support = valid.filter(z => z.type === 'SUPPORT' && z.low <= reference).sort((a,b) => Math.abs(reference-Math.min(reference,a.high))-Math.abs(reference-Math.min(reference,b.high)) || b.available_at-a.available_at)[0];

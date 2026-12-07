@@ -27,7 +27,7 @@ export function watchlistArmingAnalysis(asset: Asset | undefined, symbol: string
   if (!a || asset?.symbol !== symbol || !asset.profile_id || a.profile_id !== asset.profile_id ||
       (profile && profile !== asset.profile_id) || !a.entry_candidate) return undefined;
   const band = entryBandView(a,true,now);
-  if (!band || a.entry_candidate.config_hash !== a.config_hash || !armingRoadmap(a,symbol,now)) return undefined;
+  if (!band || a.entry_candidate.config_hash !== a.config_hash || a.entry_candidate.evaluated_at !== a.evaluated_at_utc || !armingRoadmap(a,symbol,now)) return undefined;
   return a;
 }
 

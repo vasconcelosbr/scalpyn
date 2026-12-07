@@ -22,6 +22,7 @@ test('no support does not hide approved arming; failed OR child remains contextu
 test('expiry and hash mismatch remove approval; score has its independent expiry',()=>{
   const a=analysis();assert.equal(currentReading(a,2000),false);
   assert.equal(readingStages(a,2000)[0].state,'UNAVAILABLE');
+  a.entry_candidate!.config_hash='other';assert.equal(currentReading(a,1000),false);a.entry_candidate!.config_hash='same';
   a.trigger_diagnostics!.config_hash='other';assert.equal(currentReading(a,1000),false);
 });
 test('pending stop names the actual dependency and does not label missing indicators as plan problems',()=>{
