@@ -4160,6 +4160,43 @@
           ]
         }
       ]
+    },
+    {
+      "id": "mtf-spot-live-profile-study",
+      "description": "Spot research follows current M15 L3 without locking profile or score and without order authority.",
+      "files": [
+        {
+          "path": "backend/app/mtf_study/profile.py",
+          "contains_all": [
+            "ACTIVE_LIVE",
+            "configuration_locked",
+            "score_locked",
+            "PROFILE_INSTRUMENT_MISMATCH"
+          ]
+        },
+        {
+          "path": "backend/app/mtf_study/worker.py",
+          "contains_all": [
+            "RESTRICTED_RESEARCH_DATABASE_ROLE_REQUIRED",
+            "OPERATIONAL_DATABASE_ACCESS_DENIED",
+            "OBSERVATION_ONLY_REQUIRED"
+          ]
+        },
+        {
+          "path": "backend/tests/test_mtf_study.py",
+          "contains_all": [
+            "test_current_score_and_profile_version_can_change_within_same_candle",
+            "test_shadow_has_no_order_dependencies"
+          ]
+        },
+        {
+          "path": "frontend/app/grafico-mtf/estudo/page.tsx",
+          "contains_all": [
+            "Perfil e score atuais",
+            "PESQUISA · SPOT · M15 L3"
+          ]
+        }
+      ]
     }
   ]
 }
