@@ -71,8 +71,10 @@ async def capture(db,uid,cfg):
         manifest["spread"],snaps["spread"]=await repo.snapshot(db,uid,cfg,"gate_book","15m",close,spread,observed_bucket=bucket)
     for name,payload in (("score",await active_reference(db,uid,cfg)),("costs",await research_costs(db,uid,i))):
         manifest[name],snaps[name]=await repo.snapshot(db,uid,cfg,name,"15m",close,payload,observed_bucket=bucket)
-    for name,reason in (("capital_flow","OBSERVED_FLOW_PRODUCER_REQUIRED"),("fear_greed","OBSERVED_SENTIMENT_PRODUCER_REQUIRED"),("mdatahub","UNCONDITIONAL_MDATAHUB_CONTRACT_REQUIRED")):
-        payload=envelope(i,None,time.time(),reason)
+    from .context import collect_context
+    async with httpx.AsyncClient(timeout=10,follow_redirects=False) as client:
+        contexts=await collect_context(db,uid,cfg,close,client)
+    for name,payload in contexts.items():
         manifest[name],snaps[name]=await repo.snapshot(db,uid,cfg,name,"15m",close,payload,observed_bucket=bucket)
     at=time.time()
     busy=(await db.execute(text("""SELECT EXISTS(SELECT 1 FROM mtf_study_decisions d

@@ -51,10 +51,10 @@ class Policy(Strict):
     interim_fractions: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0)
     conditional_power_futility: float = Field(default=0.2, gt=0, lt=1)
     efficacy_min_fraction: float = Field(default=0.5, gt=0, le=1)
-    # Not supplied in the plan. No guessed empirical or Bayesian gate.
-    development_min_observations: int | None = Field(default=None, ge=1)
-    day_effect_prior_sigma: float | None = Field(default=None, gt=0)
-    confluence_min_coverage: float | None = Field(default=None, gt=0, le=1)
+    # Explicit operator approval in this implementation session, before outcomes.
+    development_min_observations: int | None = Field(default=119, ge=1)
+    day_effect_prior_sigma: float | None = Field(default=0.5, gt=0)
+    confluence_min_coverage: float | None = Field(default=2/3, gt=0, le=1)
 
 class StudyConfig(Strict):
     version: Literal["mtf_study_v1"] = VERSION
@@ -66,6 +66,20 @@ class StudyConfig(Strict):
     score_watchlist_id: str | None = None
     capture_interval_seconds: int = Field(default=60, ge=30, le=900)
     operation_stale_seconds: int = Field(default=180, ge=60, le=900)
+    # Research-only parameters, persisted by the config API and editable in UI.
+    feature_parameters: dict = Field(default_factory=lambda: {
+        "rsi_period":14,"ema_period":21,"macd_fast":12,"macd_slow":26,"macd_signal":9,
+        "bb_period":20,"bb_rank_window":100,"volume_period":20,"di_period":14,
+        "round_number_step":1000,"vwap_window":96})
+    context_parameters: dict = Field(default_factory=lambda: {
+        "flow_window_minutes":15,"flow_min_coverage":1.0,"sentiment_max_age_seconds":172800,
+        "sentiment_refresh_seconds":3600,"mdatahub_path":None,"mdatahub_max_age_seconds":180})
+    execution_parameters: dict = Field(default_factory=lambda: {
+        "tick_size":None,"maker_fee_pct":None,"cancel_latency_seconds":None,
+        "quantity":1.0,"e1_evidence":"OBSERVED_EVENTS_REQUIRED"})
+    model_parameters: dict = Field(default_factory=lambda: {
+        "chains":4,"warmup":1000,"draws":2000,"proposal_scale":1.0,
+        "max_rhat":1.05,"min_posterior_ess":100,"power_simulations":1000})
 
     @model_validator(mode="after")
     def valid_contract(self):
@@ -76,6 +90,20 @@ class StudyConfig(Strict):
                 raise ValueError("STUDY_CONTRACT_CHANGED_REQUIRES_NEW_VERSION:" + name)
         if (self.score_profile_id is None) != (self.score_watchlist_id is None):
             raise ValueError("PROFILE_AND_WATCHLIST_REQUIRED_TOGETHER")
+        defaults=type(self).model_fields
+        for group in ('feature_parameters','context_parameters','execution_parameters','model_parameters'):
+            value=getattr(self,group);baseline=defaults[group].default_factory()
+            if set(value)!=set(baseline):raise ValueError('RESEARCH_PARAMETER_KEYS:'+group)
+            for key,item in value.items():
+                if isinstance(item,(int,float)) and (isinstance(item,bool) or not __import__('math').isfinite(item) or item<0):raise ValueError('INVALID_RESEARCH_PARAMETER:'+key)
+        for key,value in self.feature_parameters.items():
+            if not isinstance(value,(int,float)) or value<=0 or value>10000:raise ValueError('INVALID_FEATURE_PARAMETER:'+key)
+        for key in ('chains','warmup','draws','power_simulations'):
+            value=self.model_parameters[key]
+            if not isinstance(value,int) or not 2<=value<=10000:raise ValueError('INVALID_SAMPLER_SIZE:'+key)
+        if self.model_parameters['chains']>8:raise ValueError('TOO_MANY_CHAINS')
+        if not 0<self.context_parameters['flow_min_coverage']<=1:raise ValueError('FLOW_COVERAGE_RANGE')
+        if not 1<=self.context_parameters['flow_window_minutes']<=1440:raise ValueError('FLOW_WINDOW_RANGE')
         return self
 
     def spec_hash(self):

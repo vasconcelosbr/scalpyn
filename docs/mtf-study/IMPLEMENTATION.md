@@ -1,5 +1,7 @@
 # Estudo MTF spot com perfil ativo — implantação de coleta e pesquisa
 
+**Continuação:** este arquivo descreve a primeira implantação. As implementações adicionais, contratos spot efetivos, parâmetros aprovados e dependências remanescentes estão em [COMPLETION.md](COMPLETION.md). A coleta permanece observacional, sem congelar o perfil/score.
+
 Esta entrega inicia a coleta observada e expõe o candidato de pesquisa. **Não conclui todas as fases da especificação nem aprova um perfil para negociar.** O replay histórico sem candidatos não produz modelo, calibração ou teste forward final.
 
 ## Escopo entregue

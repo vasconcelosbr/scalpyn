@@ -86,6 +86,19 @@ def evaluate(cfg, snapshots, decision_time, candle_close_at, *, occupied=False):
         operational_authority=False, scenario="SPOT_CONDITIONAL_OHLC",
         probability=missing("MODEL_AND_CALIBRATOR_NOT_VALIDATED"))
     technical["features"] = features(frames, technical, candle_close_at)
+    from .features import candidates
+    observed=max((s.get('available_at_observed',decision_time) for s in snapshots.values()),default=decision_time)
+    technical['features'].update(candidates(frames,cfg.feature_parameters,observed))
+    for name in ('capital_flow','fear_greed','mdatahub'):
+        snap=snapshots.get(name)
+        if available(snap,decision_time,instrument):technical['features'][name]=snap
+    if spread_ok:technical['features']['book']={**spread,'value':spread.get('book')}
+    if technical.get('support') and frames.get('15m',{}).get('bars'):
+        bar=frames['15m']['bars'][-1];z=technical['support']
+        technical['features']['zone_rejection']={'status':'AVAILABLE','value':bar['low']<=z['high'] and bar['close']>z['high'] and bar['close']>bar['open'],'available_at_observed':observed}
+    technical['chart']={'timeframe':'15m','bars':frames.get('15m',{}).get('bars',[]),
+        'pivots':frames.get('15m',{}).get('pivots',[]),'zones':technical.get('zones',[]),'forming_candle_included':False,
+        'indicator_parameters':cfg.feature_parameters}
     technical["confluence"] = confluence(technical, cfg)
     return technical
 
@@ -114,11 +127,12 @@ def confluence(row,cfg):
     # Coverage policy was not specified in the source plan. Fail closed until
     # it is explicitly registered, instead of choosing a post-outcome threshold.
     if cfg.policy.confluence_min_coverage is None:return missing("CONFLUENCE_COVERAGE_POLICY_REQUIRED")
-    values=[];feat=row["features"];position=feat["range_position"].get("value")
+    values=[];feat=row["features"];position=feat.get("range_position",{}).get("value")
     if position is not None:values.append(1 if position<=1/3 else -1 if position>=2/3 else 0)
     regimes=row.get("regimes",{})
     if regimes:values.append(sum({"UP":1,"NEUTRAL":0,"DOWN":-1}.get(v["direction"],0) for v in regimes.values())/len(regimes))
-    # The rejection family is absent until it has a registered producer.
+    rejection=feat.get('zone_rejection',{}).get('value')
+    if isinstance(rejection,bool):values.append(1 if rejection else 0)
     coverage=len(values)/3
     if not values or coverage<cfg.policy.confluence_min_coverage:return {**missing("CONFLUENCE_COVERAGE"),"coverage":coverage}
     return {"status":"AVAILABLE","value":50+50*sum(values)/len(values),"coverage":coverage,"is_probability":False,"calibrated":False}

@@ -56,6 +56,19 @@ async def resolve_pending(db,uid,cfg):
             funding=[]  # Funding does not apply to spot.
             result=conditional_label(row,last,mark,c,funding)
             result["source_data"]={"last":list(last.values()),"stop_reference":"last","funding_status":"NOT_APPLICABLE_SPOT"}
+            # The null only samples bars ending before the decision. These
+            # downloaded candles are reconstructed availability, not observed fills.
+            from .spot_null import simulate
+            if result.get('state') in ('TP','SL','TIMEOUT','NO_FILL'):
+                prior=[];prior_end=int(row['decision_time'])//60*60
+                prior_start=prior_end-(c['statistics']['minimum_null_prior_bars']+1)*60
+                async with httpx.AsyncClient(timeout=15,follow_redirects=False) as client:
+                    for lo in range(prior_start,prior_end,900*60):
+                        raw,_=await get_public(client,'candlesticks',{'currency_pair':c['instrument']['contract'],'interval':'1m','from':lo,'to':min(prior_end,lo+900*60)-1})
+                        prior.extend(normalize_spot(raw))
+                result['null']=simulate(row,prior,cfg)
+                result['null_prior_available_at']='RECONSTRUCTED'
+            result['e1']={'state':'UNAVAILABLE','absence_reason':'OBSERVED_E1_ORDER_EVENTS_REQUIRED','hypothetical':True}
         except (httpx.HTTPError,ValueError,TypeError,AssertionError,KeyError):
             # Transient failures remain pending. Do not permanently label a network outage.
             continue

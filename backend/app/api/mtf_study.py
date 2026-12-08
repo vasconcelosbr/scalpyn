@@ -11,8 +11,23 @@ from app.mtf_study.statistics import report
 from app.mtf_study.profile import active_reference,research_costs
 from app.mtf_study.evaluation import evaluate
 from sqlalchemy import text
+from pydantic import BaseModel,Field
 
 router=APIRouter(prefix="/api/mtf/study",tags=["Live-profile spot MTF research"])
+
+class EventReplay(BaseModel):
+    decision:dict
+    events:list[dict]=Field(max_length=10000)
+    parameters:dict
+
+@router.post('/execution-replay')
+async def execution_replay(payload:EventReplay,uid:UUID=Depends(get_current_user_id)):
+    from app.mtf_study.execution import replay_e1
+    try:
+        result=replay_e1(payload.decision,payload.events,**payload.parameters)
+        return {**result,'evidence_origin':'CALLER_SUPPLIED_NOT_INDEPENDENTLY_VERIFIED','operational_authority':False}
+    except (KeyError,TypeError,ValueError,OverflowError) as exc:
+        raise HTTPException(422,'INVALID_RESEARCH_EVENT_CONTRACT') from exc
 
 async def load(db,uid):
     return StudyConfig.model_validate(await config_service.get_config(db,"mtf_study_v1",uid) or {})
@@ -54,7 +69,18 @@ async def current(response:Response,db=Depends(get_db),uid:UUID=Depends(get_curr
 async def study_report(response:Response,db=Depends(get_db),uid:UUID=Depends(get_current_user_id)):
     response.headers["Cache-Control"]="private, no-store"
     cfg=await load(db,uid)
-    return report(cfg,await repo.funnel(db,uid,cfg.spec_hash()))
+    counts=await repo.funnel(db,uid,cfg.spec_hash())
+    artifact=(await db.execute(text("SELECT payload FROM mtf_study_snapshots WHERE user_id=:uid AND spec_hash=:spec AND source='study_analysis' ORDER BY available_at_observed DESC LIMIT 1"),dict(uid=uid,spec=cfg.spec_hash()))).scalar_one_or_none()
+    value=artifact['value'] if artifact else report(cfg,counts)
+    if value.get('model'):value['model']={k:v for k,v in value['model'].items() if k!='beta_draws'}
+    return {**value, 'population_counts':counts}
+
+@router.get('/history')
+async def history(response:Response,db=Depends(get_db),uid:UUID=Depends(get_current_user_id)):
+    response.headers['Cache-Control']='private, no-store'
+    cfg=await load(db,uid)
+    rows=(await db.execute(text("SELECT id,decision_time,payload->>'status' AS status,payload->>'run_id' AS run_id FROM mtf_study_decisions WHERE user_id=:uid AND spec_hash=:spec ORDER BY decision_time DESC LIMIT 50"),dict(uid=uid,spec=cfg.spec_hash()))).mappings().all()
+    return {'rows':[dict(r) for r in rows],'operational_authority':False}
 
 @router.post("/replay/{decision_id}")
 async def replay(decision_id:str,db=Depends(get_db),uid:UUID=Depends(get_current_user_id)):
