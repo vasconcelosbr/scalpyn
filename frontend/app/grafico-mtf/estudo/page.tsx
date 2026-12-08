@@ -14,9 +14,9 @@ const titles={regime:'Regime',zona:'Zona 1H',gatilho:'Gatilho',plano:'Plano',cha
 export default function SpotStudy(){
  const [cfg,setCfg]=useState<Config|null>(null),[current,setCurrent]=useState<Current|null>(null),[report,setReport]=useState<Report|null>(null);
  const [selected,setSelected]=useState('chance'),[connected,setConnected]=useState(true),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
- const [now,setNow]=useState(()=>Date.now()/1000);
+ const [now,setNow]=useState(0);
  const seen=useRef<number|null>(null);
- useEffect(()=>{let disposed=false;let timer:ReturnType<typeof setTimeout>;
+ useEffect(()=>{setNow(Date.now()/1000);let disposed=false;let timer:ReturnType<typeof setTimeout>;
   async function refresh(){try{
    const [boot,next,stats]=await Promise.all([apiFetch<{config:Config}>('/mtf/study/bootstrap'),apiFetch<Current>('/mtf/study/current'),apiFetch<Report>('/mtf/study/report')]);
    if(disposed)return;setCfg(boot.config);setCurrent(next);setReport(stats);setConnected(true);
