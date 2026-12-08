@@ -20,8 +20,8 @@ const render = (value?: Analysis) => renderToStaticMarkup(createElement(MTFEntry
 test('uptrend with veto remains no trade and shows unmet entry conditions without changing analysis', () => {
   const original = structuredClone(analysis);
   const html = render(analysis);
-  for (const text of ['Estrutura 4H', 'Alta', 'SEM TRADE', 'Bitcoin em tendência de baixa', 'Proximidade do suporte', 'Padrão de compra no candle fechado']) assert(html.includes(text));
-  for (const text of ['COMPRA (Long)', 'GATILHO CONFIRMADO', 'Volume relativo']) assert(!html.includes(text));
+  for (const text of ['Estrutura 4H', 'Alta', 'Bitcoin em tendência de baixa', 'Proximidade do suporte', 'Padrão de compra no candle fechado']) assert(html.includes(text));
+  for (const text of ['SEM TRADE', 'Entrada simulada', 'COMPRA (Long)', 'GATILHO CONFIRMADO', 'Volume relativo']) assert(!html.includes(text));
   assert.deepEqual(analysis, original);
 });
 
@@ -40,6 +40,7 @@ test('unavailable evaluations never suggest an entry and mismatched diagnostics 
   assert(!unavailable.includes('GATILHO CONFIRMADO'));
   assert(!unavailable.includes('Alta'));
   const mismatch = render({ ...analysis, config_hash: 'changed' });
-  assert(mismatch.includes('SEM TRADE'));
+  assert(!mismatch.includes('SEM TRADE'));
+  assert(!mismatch.includes('Entrada simulada'));
   assert(!mismatch.includes('Proximidade do suporte'));
 });

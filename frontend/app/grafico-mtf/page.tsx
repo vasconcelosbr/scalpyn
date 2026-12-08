@@ -34,7 +34,7 @@ import { createMTFPreviewClock } from '@/lib/mtfPreviewClock';
 const initialPreferences: Preferences = { theme: 'dark', timezone: 'America/Sao_Paulo', sound: false, aligned_only: false };
 const statusOrder = { TRIGGERED: 0, ARMED: 1, WAIT: 2, NO_TRADE: 3 };
 
-function Badge({ analysis }: { analysis?: Analysis | null }) { return <span className={`mtf-badge ${analysis?.status ?? 'pending'}`}>{analysis ? analysis.stage_label ?? analysis.stage_pending ?? statusLabels[analysis.status] : 'AGUARDANDO'}</span>; }
+function Badge({ analysis }: { analysis?: Analysis | null }) { if (analysis?.status === 'NO_TRADE') return null; return <span className={`mtf-badge ${analysis?.status ?? 'pending'}`}>{analysis ? analysis.stage_label ?? analysis.stage_pending ?? statusLabels[analysis.status] : 'AGUARDANDO'}</span>; }
 
 export default function MTFPage() {
   const [previewClock] = useState(createMTFPreviewClock);

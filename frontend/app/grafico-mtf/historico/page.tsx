@@ -12,7 +12,7 @@ type Indicator = {name:string;timeframe:string;value:unknown;source_at?:string;p
 type Detail = Row & {decision_replay?:{status:string;reason?:string;scope?:string};payload:{indicators:Indicator[];[key:string]:unknown};outcomes:{horizon_minutes:number;status:string;due_at:string;payload:Record<string,unknown>|null}[];next_status_change:unknown};
 type ExportJob = {id:string;status:string;error?:string;row_count?:number;format:'xlsx'|'csv'};
 const emptyFilters:Filters={watchlist_id:'',symbol:'',profile_id:'',status:'',trend:'',quality:'',start:'',end:''};
-const states:Record<string,string>={WAIT:'Aguardar',ARMED:'Armado',TRIGGERED:'Gatilho',NO_TRADE:'Sem trade',PENDING:'Pendente',INCOMPLETE:'Incompleto',COMPLETE:'Completo',READY:'Pronto',FAILED:'Falhou',current:'Atual',pending:'Pendência de dados'};
+const states:Record<string,string>={WAIT:'Aguardar',ARMED:'Armado',TRIGGERED:'Gatilho',NO_TRADE:'',PENDING:'Pendente',INCOMPLETE:'Incompleto',COMPLETE:'Completo',READY:'Pronto',FAILED:'Falhou',current:'Atual',pending:'Pendência de dados'};
 function display(value:unknown){return value==null?'Não disponível':typeof value==='object'?JSON.stringify(value):String(value);}
 
 export default function ObservationHistory(){
@@ -103,7 +103,7 @@ export default function ObservationHistory(){
       <label>Watchlist<select value={filters.watchlist_id} onChange={e=>setFilters({...filters,watchlist_id:e.target.value})}><option value="">Todas</option>{boot?.watchlists.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
       <label>Ativo<input placeholder="ETH_USDT" value={filters.symbol} onChange={e=>setFilters({...filters,symbol:e.target.value.toUpperCase().replace('/','_')})}/></label>
       <label>Perfil<select value={filters.profile_id} onChange={e=>setFilters({...filters,profile_id:e.target.value})}><option value="">Todos</option>{boot?.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>Estado<select value={filters.status} onChange={e=>setFilters({...filters,status:e.target.value})}><option value="">Todos</option>{['WAIT','ARMED','TRIGGERED','NO_TRADE'].map(s=><option key={s} value={s}>{states[s]}</option>)}</select></label>
+      <label>Estado<select value={filters.status} onChange={e=>setFilters({...filters,status:e.target.value})}><option value="">Todos</option>{['WAIT','ARMED','TRIGGERED','NO_TRADE'].map(s=><option key={s} value={s}>{s === 'NO_TRADE' ? 'Condições não atendidas' : states[s]}</option>)}</select></label>
       <label>Tendência<select value={filters.trend} onChange={e=>setFilters({...filters,trend:e.target.value})}><option value="">Todas</option><option value="UP">Alta</option><option value="DOWN">Baixa</option><option value="RANGE">Lateral</option></select></label>
       <label>Dados<select value={filters.quality} onChange={e=>setFilters({...filters,quality:e.target.value})}><option value="">Todos</option><option value="current">Atuais</option><option value="pending">Pendências</option></select></label>
       <label>Início (UTC)<input type="datetime-local" value={filters.start} onChange={e=>setFilters({...filters,start:e.target.value})}/></label>

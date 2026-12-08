@@ -1,3 +1,5 @@
+import { readingLabel } from './types';
+
 type Check = {id:string;label:string;role:string;state:string;actual:unknown;expected:unknown;note?:string};
 type Analysis = {score?:{source?:string};status?:string;mode?:string;operational_effect?:boolean;explanation?:string[];
   btc_context?:{exempt?:boolean};trigger_diagnostics?:{checks?:Check[]}};
@@ -10,7 +12,7 @@ export function MTFDecisionEvidence({payload,replay}:{payload:Record<string,unkn
   return <section aria-label="Evidências da decisão">
     <h3>Por que este estado foi registrado</h3><p>{analysis.score?.source === "profile_score_v1" ? "Score do perfil preservado nesta captura." : "Score legado MTF: pontuação histórica preservada, anterior à fonte única do perfil."}</p>
     <p>{analysis.status} · {analysis.mode} · {analysis.operational_effect===false?'Sem execução de ordem real por este motor':'Efeito operacional não informado'}</p>
-    {analysis.explanation?.map((line,index)=><p key={index}>{line}</p>)}
+    {analysis.explanation?.map((line,index)=><p key={index}>{readingLabel(line)}</p>)}
     {analysis.btc_context?.exempt&&<p>Veto de contexto BTC: não aplicável ao próprio BTC nesta configuração histórica. O veto de tendência do ativo é independente.</p>}
     <p>Reprodução da decisão: {replay?.status==='MATCH'?'Conferida com entradas congeladas':replay?.status==='NOT_REPRODUCIBLE'?'Não reproduzível integralmente: esta captura antiga não congelou todas as entradas':replay?.status??'Não disponível'}. O replay da decisão não equivale a recalcular todos os indicadores.</p>
     <div className="history-table"><table><thead><tr><th>Condição</th><th>Papel efetivo</th><th>Resultado</th><th>Observado</th><th>Exigido</th><th>Explicação</th></tr></thead><tbody>

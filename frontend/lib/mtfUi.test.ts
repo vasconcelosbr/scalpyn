@@ -6,6 +6,7 @@ const preferences:Preferences={theme:'dark',timezone:'UTC',sound:false,aligned_o
 test('presentation translates stored enums and does not expose unknown veto codes',()=>{
   assert.equal(readingLabel('Estrutura: UP; gatilho ENGULF_BULL.'),'Estrutura: alta; gatilho Engolfo de alta.');
   assert.equal(reasonLabel('PRIVATE_UNKNOWN_CODE'),'Condição de análise indisponível');
+  assert.equal(readingLabel('SEM TRADE: candles fechados ou ATR indisponíveis/desatualizados.'),'candles fechados ou ATR indisponíveis/desatualizados.');
 });
 test('delta revises live candle, trims expired history and deletes overlays',()=>{
   const candle=(time:number,close:number)=>({time,open:1,high:4,low:1,close,volume:1,closed:false});
