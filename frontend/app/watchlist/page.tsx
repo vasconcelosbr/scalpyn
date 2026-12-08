@@ -1542,7 +1542,7 @@ function L3ConsolidatedCard({ refreshTick }: { refreshTick: number }) {
   const approved = data?.signal_items ?? data?.armed_items ?? [];
   const pending = data?.awaiting_data_items ?? [];
   const items = tab === 'watchlist' ? watchlist : tab === 'approved' ? approved : pending;
-  const mtfLabels = { WAIT: 'Aguardar', ARMED: 'Armado', TRIGGERED: 'Gatilho', NO_TRADE: 'Sem trade' };
+  const mtfLabels = { WAIT: 'Aguardar', ARMED: 'Armado', TRIGGERED: 'Gatilho', NO_TRADE: null };
 
   return (
     <div
@@ -1735,9 +1735,9 @@ function L3ConsolidatedCard({ refreshTick }: { refreshTick: number }) {
                           )}
                         </td>
                         {tab !== 'awaiting_data' && <td className="px-3 py-3">
-                          <span className={asset.mtf?.status === 'ARMED' ? 'font-semibold text-blue-300' : 'text-[#94A3B8]'}>
+                          {asset.mtf?.status !== 'NO_TRADE' && <span className={asset.mtf?.status === 'ARMED' ? 'font-semibold text-blue-300' : 'text-[#94A3B8]'}>
                             {asset.mtf?.status ? mtfLabels[asset.mtf.status] : asset.mtf?.data_state === 'stale' ? 'Avaliação desatualizada' : asset.mtf?.reason_codes.some(r => r.endsWith('_CHANGED')) ? 'Aguardando nova avaliação' : 'Sem avaliação válida'}
-                          </span>
+                          </span>}
                           {asset.mtf?.observed_at && <div className="mt-1 text-[10px] text-[#64748B]" title={asset.mtf.valid_until ? `Validade MTF: ${formatDateTime(asset.mtf.valid_until)}` : undefined}>
                             {formatDateTime(asset.mtf.observed_at)}
                           </div>}

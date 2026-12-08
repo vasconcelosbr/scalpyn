@@ -7,6 +7,15 @@
   },
   "required_features": [
     {
+      "id": "mtf-no-trade-display-hidden",
+      "files": [
+        {"path": "frontend/components/mtf/types.ts", "contains_all": ["NO_TRADE: null"]},
+        {"path": "frontend/app/grafico-mtf/page.tsx", "contains_all": ["if (analysis?.status === 'NO_TRADE') return null"]},
+        {"path": "frontend/components/mtf/MTFEntryContext.tsx", "contains_all": ["analysis?.status !== 'NO_TRADE'"]},
+        {"path": "frontend/lib/mtfEntryContext.test.ts", "contains_all": ["assert(!mismatch.includes('SEM TRADE'))"]}
+      ]
+    },
+    {
       "id": "mtf-reading-summary-and-hour-study",
       "description": "Frozen stage checks, typed timeframe zones, directional forming candles and independent elapsed-hour research with as-of history fencing.",
       "files": [

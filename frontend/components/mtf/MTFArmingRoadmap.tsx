@@ -44,7 +44,7 @@ export function MTFArmingRoadmap({analysis,symbol,date,precision,fromWatchlist=f
     <div className="mtf-card-title"><strong>O que falta para ARMAR</strong></div>
     <div className="mtf-panel-body">
       {analysis?.progressive_filters?.enabled && <p className="mtf-settings-note">{analysis.stage_label || "Filtragem gradual"}{analysis.stage_pending ? ` · ${analysis.stage_pending}` : ""}. Somente exigências ativas restringem a etapa. Plano MTF: {analysis.simulation_ready ? "validado" : "pendente"}. O Shadow admite ARMADO e GATILHO e valida sua própria entrada, dados e plano de saída; o plano MTF pendente não impede automaticamente a captura.</p>}
-      <p className="mtf-diagnostic-symbol">{symbol.replace('_','/')}<span>{view && analysis ? statusLabels[analysis.status] : 'AGUARDANDO DADOS'}</span></p>
+      <p className="mtf-diagnostic-symbol">{symbol.replace('_','/')}{view && analysis ? (statusLabels[analysis.status] && <span>{statusLabels[analysis.status]}</span>) : <span>AGUARDANDO DADOS</span>}</p>
       {!view || !analysis ? <p role="status" className="mtf-muted">Aguardando avaliação atual deste ativo. Referências vencidas ou de outra configuração não são usadas.</p> : <>
         <p className="mtf-muted">Avaliação confirmada: {date(analysis.candle_close_at_utc)}. Referências recalculadas quando novos pivôs são confirmados.</p>
         {fromWatchlist && <p className="mtf-muted">Fonte: avaliação registrada da watchlist. O carregamento dos candles é independente deste diagnóstico.</p>}
