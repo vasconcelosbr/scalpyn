@@ -11,20 +11,35 @@ def numeric_feature(row,name):
     return float(value) if isinstance(value,(int,float)) and not isinstance(value,bool) and np.isfinite(value) else None
 
 
+def candidate_vector(row,name):
+    if name!='candle_anatomy':
+        value=numeric_feature(row,name)
+        return None if value is None else [value]
+    value=row['decision'].get('features',{}).get(name,{}).get('value')
+    if not isinstance(value,dict):return None
+    values=[value.get(k) for k in ('body','lower_wick','upper_wick')]
+    if any(not isinstance(v,(int,float)) or isinstance(v,bool) or not np.isfinite(v) or not 0<=v<=1 for v in values):return None
+    if not np.isclose(sum(values),1):return None
+    return values
+
+
 def candidates(train,validation,policy):
     results=[]
     for name in CATALOG['development_candidates']:
-        a=[r for r in train if numeric_feature(r,name) is not None];b=[r for r in validation if numeric_feature(r,name) is not None]
-        item={'name':name,'family':name,'training_n':len(a),'validation_n':len(b),'selection':'NONE_AUTOMATIC','method':'REGULARIZED_OFFSET_LOGISTIC_DIAGNOSTIC'}
+        a=[r for r in train if candidate_vector(r,name) is not None];b=[r for r in validation if candidate_vector(r,name) is not None]
+        item={'name':name,'family':'macd' if name.startswith('macd_') else name,'training_n':len(a),'validation_n':len(b),'selection':'NONE_AUTOMATIC','method':'REGULARIZED_OFFSET_LOGISTIC_DIAGNOSTIC'}
         if policy.development_min_observations is None or min(len(a),len(b))<policy.development_min_observations or len({r['target'] for r in a})<2:
             results.append({**item,'status':'UNAVAILABLE','absence_reason':'CANDIDATE_SAMPLE_REQUIRED'});continue
-        mean=float(np.mean([numeric_feature(r,name) for r in a]));scale=float(np.std([numeric_feature(r,name) for r in a]))
-        if scale==0:results.append({**item,'status':'UNAVAILABLE','absence_reason':'CONSTANT_FEATURE'});continue
-        x=np.array([(numeric_feature(r,name)-mean)/scale for r in a]);y=np.array([r['target'] for r in a]);offset=logit([r['p_null'] for r in a])
-        def objective(beta):eta=offset+beta[0]*x;return np.sum(np.logaddexp(0,eta)-y*eta)+.5*(beta[0]/policy.beta_prior_sigma)**2
-        fitted=minimize(objective,[0.]);coefficient=float(fitted.x[0]);pred=expit(logit([r['p_null'] for r in b])+coefficient*np.array([(numeric_feature(r,name)-mean)/scale for r in b]))
-        results.append({**item,'status':'TESTED_DEVELOPMENT_ONLY' if fitted.success else 'OPTIMIZATION_FAILED','coefficient':coefficient,
-            'training_transform':{'mean':mean,'scale':scale},'calibration':calibration([r['target'] for r in b],pred,[r['p_null'] for r in b],policy),
+        values=np.array([candidate_vector(r,name) for r in a]);mean=values.mean(axis=0);scale=values.std(axis=0);active=scale>0
+        if not active.any():results.append({**item,'status':'UNAVAILABLE','absence_reason':'CONSTANT_FEATURE'});continue
+        x=(values[:,active]-mean[active])/scale[active];y=np.array([r['target'] for r in a]);offset=logit([r['p_null'] for r in a])
+        def objective(beta):eta=offset+x@beta;return np.sum(np.logaddexp(0,eta)-y*eta)+.5*np.sum((beta/policy.beta_prior_sigma)**2)
+        fitted=minimize(objective,np.zeros(int(active.sum())))
+        validation_x=(np.array([candidate_vector(r,name) for r in b])[:,active]-mean[active])/scale[active]
+        pred=expit(logit([r['p_null'] for r in b])+validation_x@fitted.x)
+        results.append({**item,'status':'TESTED_DEVELOPMENT_ONLY' if fitted.success else 'OPTIMIZATION_FAILED','coefficients':fitted.x.tolist(),
+            'components':['body','lower_wick','upper_wick'] if name=='candle_anatomy' else [name],
+            'training_transform':{'mean':mean.tolist(),'scale':scale.tolist(),'active':active.tolist()},'calibration':calibration([r['target'] for r in b],pred,[r['p_null'] for r in b],policy),
             'sign_inverted_automatically':False,'posterior_ess':None,'significance':'EXPLORATORY_NO_PROMOTION'})
     return results
 

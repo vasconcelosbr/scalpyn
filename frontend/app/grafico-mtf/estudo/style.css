@@ -2,3 +2,5 @@
 
 .study-live-score{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;padding:16px 4px;color:#adc5d8;font-size:13px}.study-live-score span{color:#93a7bd}
 .study-chart{margin-top:20px;border:1px solid #27364c;border-radius:12px;padding:16px}.study-chart-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.study-chart button,.study-audit button{border:1px solid #5c90ad;border-radius:6px;padding:8px 12px;background:#162b3a;color:#d2eafb;cursor:pointer}.study-audit textarea{display:block;width:100%;background:#111c29;color:#d2eafb;font-family:monospace;padding:12px;margin:12px 0}.study-audit label{display:block;margin-top:12px}
+
+.study-mobile-detail{display:none}@media(max-width:760px){.study-mobile-detail{display:block}.study-desktop-detail{display:none}.study-cards{gap:8px}.study-detail{min-width:0}.study-shell{padding:10px}.study-shell header{gap:10px}.study-chart-heading{flex-wrap:wrap}}

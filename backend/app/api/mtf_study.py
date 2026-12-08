@@ -61,6 +61,10 @@ async def current(response:Response,db=Depends(get_db),uid:UUID=Depends(get_curr
         snaps['costs']=await research_costs(db,uid,cfg.contract['instrument'])
         signal=evaluate(cfg,snaps,time.time(),row['candle_close_at'],occupied=not row['gates']['unoccupied'])
         signal.update(is_live_projection=True,last_persisted_run_id=row['run_id'],last_capture_at=row['decision_time'])
+        from app.mtf_study.inference import project
+        sidecar=(await db.execute(text("SELECT payload FROM mtf_study_snapshots WHERE user_id=:uid AND spec_hash=:spec AND source='study_prediction' AND observed_bucket=:bucket"),
+                                  dict(uid=uid,spec=cfg.spec_hash(),bucket=row['observed_bucket']))).scalar_one_or_none()
+        signal=project(signal,sidecar,cfg,time.time())
     now=time.time();stale=not row or now-row['decision_time']>cfg.operation_stale_seconds
     return {"signal":signal,"live_reference":reference,"operation":{"state":"DATA_EXPIRED" if stale else "NO_REAL_POSITION",
         "checked_at":now,"last_capture_at":row['decision_time'] if row else None,"real_execution_connected":False},"enabled":cfg.enabled,"operational_authority":False}
@@ -73,6 +77,7 @@ async def study_report(response:Response,db=Depends(get_db),uid:UUID=Depends(get
     artifact=(await db.execute(text("SELECT payload FROM mtf_study_snapshots WHERE user_id=:uid AND spec_hash=:spec AND source='study_analysis' ORDER BY available_at_observed DESC LIMIT 1"),dict(uid=uid,spec=cfg.spec_hash()))).scalar_one_or_none()
     value=artifact['value'] if artifact else report(cfg,counts)
     if value.get('model'):value['model']={k:v for k,v in value['model'].items() if k!='beta_draws'}
+    if value.get('feature_transform'):value['feature_transform']={k:v for k,v in value['feature_transform'].items() if k!='bb_width_sorted'}
     return {**value, 'population_counts':counts}
 
 @router.get('/history')

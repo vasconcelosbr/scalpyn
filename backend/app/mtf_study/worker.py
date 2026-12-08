@@ -37,6 +37,8 @@ async def tick():
                     await resolve_pending(db,row["user_id"],cfg)
                     from .analysis import refresh_report
                     await refresh_report(db,row['user_id'],cfg)
+                    from .inference import refresh_prediction
+                    await refresh_prediction(db,row['user_id'],cfg)
             except Exception:
                 log.exception("study capture failed")
     finally:await engine.dispose()
