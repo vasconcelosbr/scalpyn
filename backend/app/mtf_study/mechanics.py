@@ -80,7 +80,7 @@ def evaluate(d,frames,c,cfg):
  for z in supports:z['distance_atr']=max(z['low']-ref,ref-z['high'],0)/zoneframe['atr']
  support=min(supports,key=lambda z:(z['distance_atr'],-z['available_at'])) if supports else None
  resistance=min((z['low'] for z in candidates if z['type']=='RESISTANCE' and z['low']>ref),default=None)
- row.update(reference_price=ref,support=support,resistance=resistance,atr_trigger=trigger['atr'])
+ row.update(reference_price=ref,support=support,resistance=resistance,atr_trigger=trigger['atr'],zones=candidates)
  row['gates']['zone']=bool(support and support['distance_atr']<=c['eligibility']['zone_distance_atr_max'])
  anchors=[p for p in zoneframe['pivots'] if support and p['kind']=='L' and support['low']<=p['price']<=support['high'] and p['price']<ref]
  anchor=max(anchors,key=lambda p:p['time']) if anchors else None;row['anchor']=anchor
@@ -129,7 +129,7 @@ def bootstrap(trades,start,end,c):
  if not trades:return {'N':0,'mean_pct':None,'ci90_pct':None,'absence_reason':'NO_EXECUTED_PARTIAL_CANDIDATE','significance':'NOT_EVALUABLE'}
  vals=np.array([t['net_conditional_pct'] for t in trades]);n=len(vals);step=900
  bins=max(1,math.ceil((end-start)/step));counts=np.zeros(bins);sums=np.zeros(bins)
- for t in trades:i=min(bins-1,(t['decision_time']-start)//step);counts[i]+=1;sums[i]+=t['net_conditional_pct']
+ for t in trades:i=int(min(bins-1,(t['decision_time']-start)//step));counts[i]+=1;sums[i]+=t['net_conditional_pct']
  rng=np.random.default_rng(c['statistics']['seed']);B=c['statistics']['resamples'];idx=rng.integers(bins,size=B);ss=np.zeros(B);nn=np.zeros(B);restart=step/c['statistics']['mean_block_seconds']
  for _ in range(bins):
   ss+=sums[idx];nn+=counts[idx];idx=np.where(rng.random(B)<restart,rng.integers(bins,size=B),(idx+1)%bins)

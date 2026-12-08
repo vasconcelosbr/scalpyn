@@ -4166,6 +4166,18 @@
       "description": "Spot research follows current M15 L3 without locking profile or score and without order authority.",
       "files": [
         {
+          "path": "backend/app/mtf_study/execution.py",
+          "contains_all": ["OBSERVED_E1_EVENTS_REQUIRED", "ONE_TICK_TRAVERSAL_NOT_PROVEN", "PROTECTION_LOST"]
+        },
+        {
+          "path": "backend/app/mtf_study/model.py",
+          "contains_all": ["label_available_at", "split_development", "posterior_ess_min"]
+        },
+        {
+          "path": "backend/tests/test_mtf_study_completion.py",
+          "contains_all": ["test_e1_partial_cancel_race_shared_clock_and_net_notional", "test_training_cutoff_purge_and_transforms_never_see_validation"]
+        },
+        {
           "path": "backend/app/mtf_study/profile.py",
           "contains_all": [
             "ACTIVE_LIVE",
