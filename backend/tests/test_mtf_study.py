@@ -22,10 +22,15 @@ def test_current_score_and_profile_version_can_change_within_same_candle():
         a=evaluate(cfg,snaps,110,0)
         snaps['score']['value'].update(total=40,gate_passed=False,config_version='two',profile_id='replacement-profile')
         b=evaluate(cfg,snaps,120,0)
+        snaps['score']['value'].update(total=70,gate_passed=True,valid_until=1000)
+        stale=evaluate(cfg,snaps,100+cfg.operation_stale_seconds+1,0)
     assert a['populations']['P3'] is True
     assert b['status']=='SCORE_BLOCKED'
     assert b['populations']['P3'] is False
     assert b['score_snapshot']['value']['profile_id']=='replacement-profile'
+    assert stale['status']=='DATA_UNAVAILABLE'
+    assert stale['populations']['P3'] is False
+    assert 'SPREAD_UNAVAILABLE' in stale['absence_reasons']
 
 def test_spot_normalization_keeps_base_volume_and_rejects_open_candle():
     from app.mtf_study.collector import normalize_spot

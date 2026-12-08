@@ -43,7 +43,8 @@ def evaluate(cfg, snapshots, decision_time, candle_close_at, *, occupied=False):
     spread_ok = available(spread, decision_time, instrument)
     score_ok = available(score, decision_time, instrument)
     if spread_ok:
-        spread_ok = isinstance(spread.get("value"), (int,float)) and math.isfinite(spread["value"]) and spread["value"] >= 0
+        spread_ok = (isinstance(spread.get("value"), (int,float)) and math.isfinite(spread["value"]) and spread["value"] >= 0
+                     and decision_time-spread['available_at_observed'] <= cfg.operation_stale_seconds)
     if score_ok:
         val=score.get("value") or {}
         score_ok = (bool(val.get("profile_id")) and val.get("watchlist_id") == cfg.score_watchlist_id
