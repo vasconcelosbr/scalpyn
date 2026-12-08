@@ -457,6 +457,8 @@ app.include_router(watchlists.router)
 app.include_router(mtf_chart.router)
 from .api import mtf_patterns
 app.include_router(mtf_patterns.router)
+from .api import mtf_study
+app.include_router(mtf_study.router)
 app.include_router(mtf_history.router)
 from .api import mtf_signal_replay
 app.include_router(mtf_signal_replay.router)
