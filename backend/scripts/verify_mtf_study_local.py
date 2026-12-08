@@ -36,7 +36,16 @@ async def main():
         with patch('app.mtf_study.collector.time.time',return_value=saved+1):
             duplicate=await capture(db,uid,cfg)
         counts=await funnel(db,uid,cfg.spec_hash())
-        print(json.dumps({"local_database_only":True,"profile_fixture":"UNAVAILABLE","public_market":"spot","capture":result,"replay":verify,"duplicate":duplicate,"counts":counts},default=str,indent=2))
+        from app.mtf_study.analysis import refresh_report
+        from app.mtf_study.inference import refresh_prediction
+        await refresh_report(db,uid,cfg)
+        await refresh_prediction(db,uid,cfg)
+        await refresh_prediction(db,uid,cfg)
+        predictions=(await db.execute(text("SELECT payload FROM mtf_study_snapshots WHERE user_id=:uid AND source='study_prediction'"),dict(uid=uid))).scalars().all()
+        assert len(predictions)==1
+        assert predictions[0]['value']['probability']['status']=='UNAVAILABLE'
+        assert predictions[0]['value']['decision_run_id']==verify['run_id']
+        print(json.dumps({"local_database_only":True,"profile_fixture":"UNAVAILABLE","public_market":"spot","capture":result,"replay":verify,"duplicate":duplicate,"counts":counts,"prediction_idempotent":True,"prediction":predictions[0]['value']['probability']},default=str,indent=2))
         assert verify["identical"] is True
         assert duplicate["status"]=="ALREADY_CAPTURED"
         assert counts["decisions"]==1

@@ -1,5 +1,7 @@
 # Continuação spot com M15 L3 atual
 
+Atualização: [INTEGRATIONS.md](INTEGRATIONS.md) registra a conclusão das pendências locais de transformação, anatomia, inferência corrente e poder no desenho planejado, além das dependências externas restantes. As descrições de implementação abaixo documentam a entrega anterior.
+
 ## Contrato efetivo
 
 A instrução do operador substitui o perpétuo e o congelamento do perfil: spot BTC_USDT, referência LAST, funding NOT_APPLICABLE_SPOT. O perfil vinculado à watchlist e o score são consultados novamente em cada captura/leitura. Preservar uma evidência histórica não impede editar o perfil.

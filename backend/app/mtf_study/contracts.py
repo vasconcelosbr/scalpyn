@@ -66,6 +66,7 @@ class StudyConfig(Strict):
     score_watchlist_id: str | None = None
     capture_interval_seconds: int = Field(default=60, ge=30, le=900)
     operation_stale_seconds: int = Field(default=180, ge=60, le=900)
+    mdatahub_auth_header: Literal["X-Radar-API-Key","x-api-key"] = "X-Radar-API-Key"
     # Research-only parameters, persisted by the config API and editable in UI.
     feature_parameters: dict = Field(default_factory=lambda: {
         "rsi_period":14,"ema_period":21,"macd_fast":12,"macd_slow":26,"macd_signal":9,

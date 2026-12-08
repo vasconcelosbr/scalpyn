@@ -4165,6 +4165,9 @@
       "id": "mtf-spot-live-profile-study",
       "description": "Spot research follows current M15 L3 without locking profile or score and without order authority.",
       "files": [
+        {"path": "backend/app/mtf_study/inference.py", "contains_all": ["MODEL_NOT_AVAILABLE_AT_DECISION", "CURRENT_PROFILE_VERSION_REQUIRES_DEVELOPMENT", "LIVE_INPUTS_CHANGED_AWAIT_CAPTURE"]},
+        {"path": "backend/app/mtf_study/transforms.py", "contains_all": ["TRAINING_ECDF_MIDRANK", "max_label_available_at"]},
+        {"path": "backend/tests/test_mtf_study_integrations.py", "contains_all": ["test_inference_gates_do_not_freeze_or_rewrite_profile", "test_training_ecdf_midrank_ignores_validation_and_preserves_raw_records"]},
         {
           "path": "backend/app/mtf_study/execution.py",
           "contains_all": ["OBSERVED_E1_EVENTS_REQUIRED", "ONE_TICK_TRAVERSAL_NOT_PROVEN", "PROTECTION_LOST"]

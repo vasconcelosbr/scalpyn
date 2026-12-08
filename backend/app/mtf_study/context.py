@@ -1,5 +1,7 @@
 """Observed, unconditional research context. Missing producers never become zeros."""
 import math
+import os
+import re
 import time
 from datetime import datetime,timezone,timedelta
 import httpx
@@ -12,20 +14,23 @@ def wrap(instrument,value,at,reason=None,source=None):
 
 def validate_mdatahub(payload,instrument,cutoff,now,max_age):
     """Reject selected signals, pagination, mismatched instruments and future data."""
+    if not isinstance(payload,dict):raise ValueError('CONTEXT_OBJECT_REQUIRED')
     meta=payload.get('meta',{})
+    if not isinstance(meta,dict):raise ValueError('CONTEXT_METADATA_REQUIRED')
     if meta.get('selection')!='UNCONDITIONAL' or meta.get('universe')!=[instrument['contract']] or meta.get('has_more') is not False:
         raise ValueError('UNCONDITIONAL_FIXED_UNIVERSE_REQUIRED')
     rows=payload.get('data',[])
-    if len(rows)!=1:raise ValueError('ONE_INSTRUMENT_SNAPSHOT_REQUIRED')
+    if not isinstance(rows,list) or len(rows)!=1 or not isinstance(rows[0],dict):raise ValueError('ONE_INSTRUMENT_SNAPSHOT_REQUIRED')
     row=rows[0]
     if row.get('instrument')!=instrument or row.get('timeframe') not in ('5m','15m','1h'):raise ValueError('INSTRUMENT_OR_TIMEFRAME_MISMATCH')
     if not row.get('producer_version') or not row.get('config_version'):raise ValueError('PRODUCER_LINEAGE_REQUIRED')
     captured=row.get('captured_at');close=row.get('candle_close_at')
-    if not isinstance(captured,(int,float)) or not isinstance(close,(int,float)) or not math.isfinite(captured) or not close<=cutoff or not 0<=now-captured<=max_age:raise ValueError('STALE_OR_FUTURE_CONTEXT')
+    if any(not isinstance(v,(int,float)) or isinstance(v,bool) or not math.isfinite(v) for v in (captured,close)) or not close<=cutoff or close>captured or not 0<=now-captured<=max_age:raise ValueError('STALE_OR_FUTURE_CONTEXT')
     groups=row.get('groups',{})
-    if set(groups)!={f'G{x}' for x in range(7)}:raise ValueError('G0_G6_REQUIRED')
+    if not isinstance(groups,dict) or set(groups)!={f'G{x}' for x in range(7)}:raise ValueError('G0_G6_REQUIRED')
     for name,group in groups.items():
-        if group.get('status') not in ('AVAILABLE','UNAVAILABLE','NOT_APPLICABLE'):raise ValueError('EXPLICIT_GROUP_AVAILABILITY_REQUIRED')
+        if not isinstance(group,dict) or group.get('status') not in ('AVAILABLE','UNAVAILABLE','NOT_APPLICABLE'):raise ValueError('EXPLICIT_GROUP_AVAILABILITY_REQUIRED')
+        if group['status']=='AVAILABLE' and group.get('value') is None:raise ValueError('GROUP_VALUE_REQUIRED')
         if group['status']!='AVAILABLE' and not group.get('absence_reason'):raise ValueError('ABSENCE_REASON_REQUIRED')
     return row
 
@@ -57,10 +62,16 @@ async def collect_context(db,uid,cfg,close,client):
     if path:
         try:
             # Fixed host and path-only config prevent arbitrary-network requests.
-            if not path.startswith('/api/') or '?' in path or '..' in path:raise ValueError('INVALID_MDATAHUB_PATH')
-            response=await client.get('https://mdatahub.scalpyn.com'+path,params={'market':'spot','symbol':i['contract'],'timeframe':'15m'});response.raise_for_status();at=time.time()
+            if not isinstance(path,str) or not re.fullmatch(r'/api/[A-Za-z0-9/_-]+',path):raise ValueError('INVALID_MDATAHUB_PATH')
+            # Dedicated read-only context secret; never an exchange credential.
+            key=os.environ.get('MDH_STUDY_API_KEY')
+            headers={cfg.mdatahub_auth_header:key} if key else {}
+            response=await client.get('https://mdatahub.scalpyn.com'+path,params={'market':'spot','symbol':i['contract'],'timeframe':'15m'},headers=headers);response.raise_for_status();at=time.time()
             value=validate_mdatahub(response.json(),i,close,at,p['mdatahub_max_age_seconds'])
             result['mdatahub']=wrap(i,value,at,source='mdatahub')
+        except httpx.HTTPStatusError as exc:
+            reason='MDATAHUB_AUTH_REQUIRED' if exc.response.status_code in (401,403) else 'MDATAHUB_HTTP_UNAVAILABLE'
+            result['mdatahub']=wrap(i,None,time.time(),reason,'mdatahub')
         except (httpx.HTTPError,KeyError,TypeError,ValueError):result['mdatahub']=wrap(i,None,time.time(),'UNCONDITIONAL_MDATAHUB_CONTRACT_NOT_SATISFIED','mdatahub')
     else:result['mdatahub']=wrap(i,None,time.time(),'UNCONDITIONAL_MDATAHUB_ENDPOINT_NOT_CONFIGURED','mdatahub')
     return result
