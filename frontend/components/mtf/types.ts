@@ -161,6 +161,7 @@ export const patternLabels: Record<string, string> = { ENGULF_BULL: 'Engolfo de 
 export const patternShort: Record<string, string> = { ENGULF_BULL: 'ENG', ENGULF_BEAR: 'ENG', PIN_BULL: 'MART', PIN_BEAR: 'PIN', SHOOTING_STAR: 'EC', DOJI: 'DOJI', HARAMI: 'HAR', INSIDE_BAR: 'IB', MARUBOZU_BULL: 'MARU', MARUBOZU_BEAR: 'MARU' };
 export const shadowLabels: Record<string,string> = {PENDING:'Entrada pendente',OPEN:'Em acompanhamento',TP:'Alvo',SL:'Stop',EXPIRED:'Expirado',UNRESOLVED:'Sem resolução'};
 export function readingLabel(line:string) {
+  line = line.replace(/^SEM TRADE:\s*/i, '');
   const labels={...patternLabels,UP:'alta',DOWN:'baixa',RANGE:'lateral'};
   return Object.entries(labels).reduce((text,[code,label])=>text.replace(new RegExp(`\\b${code}\\b`,'g'),label),line);
 }
